@@ -1,0 +1,50 @@
+# HPE Gen11 fixture WITH an advertised TelemetryService link (T048).
+token_uri: /redfish/v1/SessionService/Sessions
+login:
+  token: FIXTURE-HPE-TELEMETRY-TOKEN
+  location: /redfish/v1/SessionService/Sessions/1
+logout:
+  status: 200
+
+routes:
+  /redfish/v1/:
+    body:
+      Id: RootService
+      Systems:
+        "@odata.id": /redfish/v1/Systems
+      TelemetryService:
+        "@odata.id": /redfish/v1/TelemetryService
+
+  /redfish/v1/Systems:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1
+
+  /redfish/v1/Systems/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1
+      Id: "1"
+      Name: Computer System
+      Manufacturer: HPE
+      Model: ProLiant DL380 Gen11
+
+  /redfish/v1/TelemetryService:
+    body:
+      Id: TelemetryService
+      MetricReports:
+        "@odata.id": /redfish/v1/TelemetryService/MetricReports
+
+  /redfish/v1/TelemetryService/MetricReports:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/TelemetryService/MetricReports/CPUUtilization
+
+  /redfish/v1/TelemetryService/MetricReports/CPUUtilization:
+    body:
+      Id: CPUUtilization
+      Timestamp: "2026-01-01T00:00:00Z"
+      MetricValues:
+        - MetricId: CPUUtil
+          MetricProperty: Reading
+          MetricValue: "18"
+          Timestamp: "2026-01-01T00:00:00Z"

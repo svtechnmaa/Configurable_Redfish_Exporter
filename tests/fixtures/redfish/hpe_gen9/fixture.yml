@@ -1,0 +1,262 @@
+# Sanitized HPE ProLiant Gen9 Redfish response tree. No real hostnames/
+# serials/credentials — every value below is synthetic. Field shapes mirror
+# the subset HPEProLiantGen9.yml/Common.yml actually crawl.
+#
+# Gen9 has several vendor-specific field-name quirks vs. Gen10/Gen11
+# (SizeMB/DataWidth/SocketLocator/DIMMType/Rank/DIMMStatus for MemoryDIMM;
+# FanName/CurrentReading for Thermal.Fans; Number for Thermal.Temperatures;
+# plain "Id" — not "MemberId" — for Power.PowerSupplies/PowerControl); all
+# of those are reproduced verbatim in the bodies below.
+#
+# Like Gen10, ArrayController disk drives are fetched via a SEPARATE
+# per-controller collection URI templated on `arraycontrollerid`, captured
+# from the controller's own response body Id (`Capture: {arraycontrollerid:
+# "$.Id"}`) — not the controller collection member's URL segment. This
+# fixture deliberately makes those two values DIFFERENT ("0" as the URL leaf
+# vs "ArrayController-1" as the body's own Id) to prove the executor
+# genuinely uses the captured body field and not a naive "last URL segment"
+# assumption (the documented HPE quirk).
+token_uri: /redfish/v1/SessionService/Sessions
+login:
+  token: FIXTURE-HPE-TOKEN
+  location: /redfish/v1/SessionService/Sessions/1
+logout:
+  status: 200
+
+routes:
+  /redfish/v1/:
+    body:
+      Id: RootService
+      Systems:
+        "@odata.id": /redfish/v1/Systems
+
+  /redfish/v1/Systems:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1
+
+  /redfish/v1/Systems/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1
+      Id: "1"
+      Name: Computer System
+      Manufacturer: HPE
+      Model: ProLiant DL380 Gen9
+      SKU: SKU-HPE-G9-0001
+      SerialNumber: SN-HPE-G9-0001
+      UUID: 00000000-0000-0000-0000-000000000007
+      SystemType: Physical
+      HostName: fixture-hpe-gen9
+      AssetTag: ASSET-0007
+      BiosVersion: P89 v2.60
+      IndicatorLED: "Off"
+      PowerState: "On"
+      Status:
+        State: Enabled
+        Health: OK
+      MemorySummary:
+        TotalSystemMemoryGiB: 64
+        TotalSystemPersistentMemoryGiB: 0
+        Status:
+          HealthRollup: OK
+      ProcessorSummary:
+        Count: 2
+        Model: Fixture CPU Model G9
+        Status:
+          HealthRollup: OK
+
+  /redfish/v1/Systems/1/SmartStorage/ArrayControllers:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/0
+
+  /redfish/v1/Systems/1/SmartStorage/ArrayControllers/0:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/0
+      Id: ArrayController-1
+      Name: HPE Smart Array Controller
+      Model: HPE P440ar
+      AdapterType: SAS
+      ControllerPartNumber: PN-G9-0001
+      CurrentOperatingMode: RAID
+      Description: Fixture array controller
+      DriveWriteCache: Enabled
+      HardwareRevision: A
+      InternalPortCount: 8
+      Location: Slot 0
+      LocationFormat: PCI Slot
+      ReadCachePercent: 10
+      SerialNumber: SN-AC-G9-0001
+      WriteCacheWithoutBackupPowerEnabled: false
+      Status:
+        State: Enabled
+        Health: OK
+
+  # v2's schema captures `arraycontrollerid` from the controller's own body
+  # Id ("ArrayController-1"), so the v2 pipeline requests THIS URL.
+  /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/DiskDrives:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/DiskDrives/1
+
+  # The legacy (v1) crawler instead derives `arraycontrollerid` from the
+  # controller collection MEMBER's own URL segment ("0", via its
+  # `>>arraycontrollerid: -1` position marker), so the legacy pipeline
+  # requests THIS (different) URL for the exact same underlying drive data —
+  # this route exists purely so the legacy path also succeeds; both routes
+  # resolve to the same drive detail page below, so PhysicalDrive output is
+  # identical either way and only the request URL differs.
+  /redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/DiskDrives/1
+
+  /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/DiskDrives/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/DiskDrives/1
+      Id: "1"
+      Name: Drive 1
+      Model: FIXTURE-SSD-G9-600
+      MediaType: SSD
+      SerialNumber: SN-DRV-G9-0001
+      BlockSizeBytes: 512
+      CapacityGB: 600
+      CapacityLogicalBlocks: 1171875000
+      CapacityMiB: 572205
+      CarrierApplicationVersion: "1.0"
+      InterfaceSpeedMbps: 6000
+      InterfaceType: SAS
+      LegacyBootPriority: None
+      Location: Bay 1
+      LocationFormat: Bay
+      PowerOnHours: 2200
+      SSDEnduranceUtilizationPercentage: 90
+      UncorrectedReadErrors: 0
+      UncorrectedWriteErrors: 0
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/1/Memory:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/Memory/DIMM_1
+
+  /redfish/v1/Systems/1/Memory/DIMM_1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/Memory/DIMM_1
+      Id: DIMM_1
+      Name: DIMM 1
+      BusWidthBits: 72
+      CacheSizeMiB: 0
+      SizeMB: 8192
+      SerialNumber: SN-DIMM-G9-0001
+      DataWidth: 64
+      SocketLocator: PROC1_DIMM1
+      ErrorCorrection: MultiBitECC
+      LogicalSizeMiB: 0
+      MemoryLocation:
+        Socket: 1
+      DIMMType: DRAM
+      Manufacturer: Fixture Memory Inc
+      NonVolatileSizeMiB: 0
+      PersistentRegionSizeLimitMiB: 0
+      Rank: 2
+      VendorID: FIXTURE
+      VolatileRegionSizeLimitMiB: 8192
+      VolatileSizeMiB: 8192
+      DIMMStatus:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/1/EthernetInterfaces:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/EthernetInterfaces/NIC.1.1
+
+  /redfish/v1/Systems/1/EthernetInterfaces/NIC.1.1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/EthernetInterfaces/NIC.1.1
+      Id: NIC.1.1
+      Name: Ethernet Interface 1
+      FullDuplex: true
+      InterfaceEnabled: true
+      LinkStatus: LinkUp
+      MACAddress: "02:00:00:00:00:07"
+      SpeedMbps: 1000
+      UefiDevicePath: "Fixture/NIC1"
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/1/Processors:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/Processors/CPU1
+
+  /redfish/v1/Systems/1/Processors/CPU1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/Processors/CPU1
+      Id: CPU1
+      Name: Processor 1
+      InstructionSet: x86-64
+      Manufacturer: Fixture Silicon
+      MaxSpeedMHz: 2100
+      Model: Fixture CPU Model G9
+      ProcessorArchitecture: x86
+      ProcessorType: CPU
+      Socket: Proc 1
+      TotalCores: 18
+      TotalThreads: 36
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Chassis/1/Thermal:
+    body:
+      "@odata.id": /redfish/v1/Chassis/1/Thermal
+      Id: Thermal
+      Name: Thermal
+      Fans:
+        - FanName: Fan 1
+          CurrentReading: 57
+          ReadingUnits: Percent
+          Status:
+            State: Enabled
+            Health: OK
+      Temperatures:
+        - Number: 1
+          Name: CPU1 Temp
+          PhysicalContext: CPU
+          ReadingCelsius: 43
+          SensorNumber: 1
+          UpperThresholdCritical: 90
+          UpperThresholdFatal: 95
+          Status:
+            State: Enabled
+            Health: OK
+
+  /redfish/v1/Chassis/1/Power:
+    body:
+      "@odata.id": /redfish/v1/Chassis/1/Power
+      PowerSupplies:
+        - Id: "0"
+          Model: FIXTURE-PSU-G9-750
+          Name: Power Supply 1
+          PowerCapacityWatts: 750
+          PowerSupplyType: AC
+          SerialNumber: SN-PSU-G9-0001
+          SparePartNumber: PN-PSU-G9-0001
+          LastPowerOutputWatts: 205
+          LineInputVoltage: 220
+          LineInputVoltageType: AC220V
+          Manufacturer: Fixture Power Inc
+          Status:
+            State: Enabled
+            Health: OK
+      PowerControl:
+        - Id: "0"
+          PowerCapacityWatts: 1500
+          PowerConsumedWatts: 410
+          PowerMetrics:
+            AverageConsumedWatts: 390

@@ -1,0 +1,62 @@
+# Demonstrates SC-007/SC-008: a previously-unknown vendor/model supported
+# entirely through this YAML file, with no shared Python collection or
+# reconstruction code change.
+Version: 2
+Kind: VendorModelSchema
+Model: Example Model X1
+Collection:
+  Fast:
+    Resources: [Common]
+  Slow:
+    Resources: [Widget]
+Resources:
+  Common:
+    Strategies:
+      - Id: main
+        Kind: object
+        URI: "/redfish/v1/Systems/{{ system_id }}"
+  Widget:
+    Strategies:
+      - Id: main
+        Kind: collection
+        URI: "/redfish/v1/Systems/{{ system_id }}/Widgets"
+        Members: '$.Members[*]."@odata.id"'
+Components:
+  Common:
+    Records:
+      Resource: Common
+      Select: object
+    Identity:
+      Select:
+        - Path: "$.Id"
+    Fields:
+      Name:
+        Type: string
+        Select:
+          - Path: "$.Name"
+      CustomField:
+        Type: string
+        Select:
+          - Path: "$.CustomField"
+  Widget:
+    Records:
+      Resource: Widget
+      Select: members
+    Identity:
+      Select:
+        - Path: "$.Id"
+    Fields:
+      Name:
+        Type: string
+        Select:
+          - Path: "$.Name"
+      Status:
+        Type: status
+        Select:
+          - Path: "$.Status"
+      SpeedRpm:
+        Type: number
+        Select:
+          - Path: "$.SpeedRpm"
+            Transforms:
+              - Op: to-number

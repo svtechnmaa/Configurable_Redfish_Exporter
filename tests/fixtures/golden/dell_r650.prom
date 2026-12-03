@@ -1,0 +1,55 @@
+# HELP PhysicalServer_Query physical server query status
+# TYPE PhysicalServer_Query gauge
+PhysicalServer_Query{ServerAddress="192.0.2.20"} 1.0
+# HELP PhysicalServer_State physical server state status
+# TYPE PhysicalServer_State gauge
+PhysicalServer_State{BiosVersion="2.10.2",HostName="fixture-dell-r650",IndicatorLED="Unknown",Manufacturer="Dell Inc.",Model="PowerEdge R650",PowerState="On",SKU="SKU-DELL-0001",SerialNumber="SN-DELL-0001",ServerAddress="192.0.2.20",TotalSystemMemoryGiB="128"} 0.0
+# HELP PhysicalServer_Health physical server health status
+# TYPE PhysicalServer_Health gauge
+PhysicalServer_Health{BiosVersion="2.10.2",HostName="fixture-dell-r650",IndicatorLED="Unknown",Manufacturer="Dell Inc.",Model="PowerEdge R650",SKU="SKU-DELL-0001",SerialNumber="SN-DELL-0001",ServerAddress="192.0.2.20",TotalSystemMemoryGiB="128"} 0.0
+# HELP PhysicalServer_PhysicalDriveStatus physical server metal drive status
+# TYPE PhysicalServer_PhysicalDriveStatus gauge
+PhysicalServer_PhysicalDriveStatus{BlockSizeBytes="512",CapacityB="Unknown",CapacityGB="Unknown",HostName="fixture-dell-r650",MediaType="SSD",Model="FIXTURE-DELL-SSD-960",SerialNumber="SN-DRV-0002",ServerAddress="192.0.2.20"} 0.0
+# HELP PhysicalServer_PhysicalDriveHealth physical server metal drive health
+# TYPE PhysicalServer_PhysicalDriveHealth gauge
+PhysicalServer_PhysicalDriveHealth{BlockSizeBytes="512",CapacityB="Unknown",CapacityGB="Unknown",HostName="fixture-dell-r650",MediaType="SSD",Model="FIXTURE-DELL-SSD-960",SerialNumber="SN-DRV-0002",ServerAddress="192.0.2.20"} 0.0
+# HELP PhysicalServer_MemoryDIMMStatus physical server memory dimm status
+# TYPE PhysicalServer_MemoryDIMMStatus gauge
+PhysicalServer_MemoryDIMMStatus{CapacityMiB="16384",DeviceLocator="DIMM A1",ErrorCorrection="MultiBitECC",HostName="fixture-dell-r650",Manufacturer="Unknown",MemoryType="DRAM",SerialNumber="Unknown",ServerAddress="192.0.2.20"} 0.0
+# HELP PhysicalServer_MemoryDIMMHealth physical server memory dimm health
+# TYPE PhysicalServer_MemoryDIMMHealth gauge
+PhysicalServer_MemoryDIMMHealth{CapacityMiB="16384",DeviceLocator="DIMM A1",ErrorCorrection="MultiBitECC",HostName="fixture-dell-r650",Manufacturer="Unknown",MemoryType="DRAM",SerialNumber="Unknown",ServerAddress="192.0.2.20"} 0.0
+# HELP PhysicalServer_EthernetInterfaceStatus physical server interface network status
+# TYPE PhysicalServer_EthernetInterfaceStatus gauge
+PhysicalServer_EthernetInterfaceStatus{HostName="fixture-dell-r650",MACAddress="02:00:00:00:00:02",ServerAddress="192.0.2.20",SpeedMbps="1000"} 0.0
+# HELP PhysicalServer_EthernetInterfaceHealth physical server interface network health
+# TYPE PhysicalServer_EthernetInterfaceHealth gauge
+PhysicalServer_EthernetInterfaceHealth{HostName="fixture-dell-r650",MACAddress="02:00:00:00:00:02",ServerAddress="192.0.2.20",SpeedMbps="1000"} 0.0
+# HELP PhysicalServer_processorStatus physical server processor status
+# TYPE PhysicalServer_processorStatus gauge
+PhysicalServer_processorStatus{HostName="fixture-dell-r650",InstructionSet="x86-64",Manufacturer="Fixture Silicon",MaxSpeedMHz="2600",Model="Fixture Xeon Model",ServerAddress="192.0.2.20",Socket="CPU.Socket.1",TotalCores="24",TotalThreads="48"} 0.0
+# HELP PhysicalServer_processorHealth physical server processor health
+# TYPE PhysicalServer_processorHealth gauge
+PhysicalServer_processorHealth{HostName="fixture-dell-r650",InstructionSet="x86-64",Manufacturer="Fixture Silicon",MaxSpeedMHz="2600",Model="Fixture Xeon Model",ServerAddress="192.0.2.20",Socket="CPU.Socket.1",TotalCores="24",TotalThreads="48"} 0.0
+# HELP PhysicalServer_fanStatus physical server fan status
+# TYPE PhysicalServer_fanStatus gauge
+PhysicalServer_fanStatus{HostName="fixture-dell-r650",Name="Fan1",ServerAddress="192.0.2.20"} 0.0
+# HELP PhysicalServer_fanReadingPercent physical server fan reading percent
+# TYPE PhysicalServer_fanReadingPercent gauge
+PhysicalServer_fanReadingPercent{HostName="fixture-dell-r650",Name="Fan1",ServerAddress="192.0.2.20"} 55.0
+# HELP PhysicalServer_temperatureReading physical server temperature reading percent
+# TYPE PhysicalServer_temperatureReading gauge
+PhysicalServer_temperatureReading{HostName="fixture-dell-r650",Name="CPU1 Temp",PhysicalContext="CPU",ServerAddress="192.0.2.20"} 42.0
+# HELP PhysicalServer_powerSupplieStatus physical server power supplie status
+# TYPE PhysicalServer_powerSupplieStatus gauge
+# HELP PhysicalServer_LastPowerOutputWatts physical server power supplie status
+# TYPE PhysicalServer_LastPowerOutputWatts gauge
+# HELP PhysicalServer_CPUUtilizationPercent physical server cpu utilization percent
+# TYPE PhysicalServer_CPUUtilizationPercent gauge
+PhysicalServer_CPUUtilizationPercent{HostName="fixture-dell-r650",ServerAddress="192.0.2.20"} 0.0
+# HELP PhysicalServer_JitterCount physical server jitter count
+# TYPE PhysicalServer_JitterCount gauge
+PhysicalServer_JitterCount{HostName="fixture-dell-r650",ServerAddress="192.0.2.20"} 0.0
+# HELP PhysicalServer_MemoryBusUtilPercent physical server memory bus utilization percent
+# TYPE PhysicalServer_MemoryBusUtilPercent gauge
+PhysicalServer_MemoryBusUtilPercent{HostName="fixture-dell-r650",ServerAddress="192.0.2.20"} 0.0

@@ -1,0 +1,29 @@
+# Staging copy of the v2-migrated CommonSchema (T021), proven byte-identical
+# to the pre-redesign golden output via tests/contract/test_v2_schema_compat.py
+# BEFORE it is cut over into the production templates directory. The
+# production cutover happens atomically with T046 (router rewire) — landing
+# it earlier would break the still-active legacy `dataCollector` path, which
+# cannot parse v2 shape at all (see Migration & Rollback in plan.md).
+Version: 2
+Kind: CommonSchema
+Bootstrap:
+  ServiceRoot:
+    Capture:
+      service_root: "$.Id"
+      systems_collection: '$.Systems."@odata.id"'
+  System:
+    Capture:
+      system_id: "$.Id"
+      manufacturer: "$.Manufacturer"
+      model: "$.Model"
+ModelSchemas:
+  - Id: hpe-gen11
+    Priority: 100
+    ManufacturerRegex: "HPE"
+    ModelRegex: "Gen11"
+    Schema: HPEProLiantGen11.yml
+  - Id: dell-r650
+    Priority: 90
+    ManufacturerRegex: "Dell"
+    ModelRegex: "R650"
+    Schema: DellPowerEdgeR650.yml

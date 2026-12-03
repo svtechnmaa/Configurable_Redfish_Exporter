@@ -1,0 +1,248 @@
+# Sanitized Dell PowerEdge R750 Redfish response tree. No real hostnames/
+# serials/credentials — every value below is synthetic. R750 has NO
+# pre-migration v1 schema in this repo's history (DellPowerEdgeR750.yml was
+# an empty placeholder at the frozen baseline commit), so this fixture only
+# drives a v2-only structural/reconstruction test (bootstrap + select +
+# collect_v2_target for both lanes), never a legacy-vs-v2 equivalence test.
+# Field shapes mirror the subset DellPowerEdgeR750.yml/Common.yml crawl,
+# using the same standard Dell resource shapes as R630/R650/R6515.
+#
+# The chassis identifier ("Enclosure.Internal.0-1") is DELIBERATELY
+# different from the System identifier ("System.Embedded.1") — this proves
+# Thermal/Power are reached via genuine chassis-link discovery
+# (`Bootstrap.Chassis` in Common.yml, `chassis_uri` capture), not by
+# constructing `/Chassis/{{ system_id }}`, which real R750 hardware does
+# not guarantee will match.
+token_uri: /redfish/v1/SessionService/Sessions
+login:
+  token: FIXTURE-DELL-TOKEN
+  location: /redfish/v1/SessionService/Sessions/1
+logout:
+  status: 200
+
+routes:
+  /redfish/v1/:
+    body:
+      Id: RootService
+      Systems:
+        "@odata.id": /redfish/v1/Systems
+      Chassis:
+        "@odata.id": /redfish/v1/Chassis
+
+  /redfish/v1/Chassis:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Chassis/Enclosure.Internal.0-1
+
+  /redfish/v1/Systems:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1
+
+  /redfish/v1/Systems/System.Embedded.1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1
+      Id: System.Embedded.1
+      Name: System
+      Manufacturer: Dell Inc.
+      Model: PowerEdge R750
+      SKU: SKU-DELL-750-0001
+      SerialNumber: SN-DELL-750-0001
+      UUID: 00000000-0000-0000-0000-000000000004
+      SystemType: Physical
+      HostName: fixture-dell-r750
+      AssetTag: ASSET-0004
+      BiosVersion: "1.11.2"
+      PowerState: "On"
+      Status:
+        State: Enabled
+        Health: OK
+      MemorySummary:
+        TotalSystemMemoryGiB: 256
+        Status:
+          HealthRollup: OK
+      ProcessorSummary:
+        Count: 2
+        Model: Fixture Xeon Scalable Model
+        Status:
+          HealthRollup: OK
+
+  /redfish/v1/Systems/System.Embedded.1/Storage:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1
+
+  /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1
+      Id: RAID.Integrated.1-1
+      Name: PERC Controller
+      AdapterType: SAS
+      ControllerPartNumber: PN-750-0002
+      CurrentOperatingMode: RAID
+      Description: Fixture PERC controller
+      DriveWriteCache: Enabled
+      HardwareRevision: A
+      InternalPortCount: 8
+      Location: Slot 0
+      LocationFormat: PCI Slot
+      ReadCachePercent: 10
+      SerialNumber: SN-RAID-750-0001
+      WriteCacheWithoutBackupPowerEnabled: false
+      StorageControllers:
+        - Model: PERC H755
+          Manufacturer: Dell Inc.
+      Status:
+        State: Enabled
+        Health: OK
+      Drives:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Drives/Disk.Bay.0
+
+  /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Drives/Disk.Bay.0:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Drives/Disk.Bay.0
+      Id: Disk.Bay.0
+      Name: Disk 0
+      Model: FIXTURE-DELL-SSD-1920
+      Manufacturer: Fixture Storage Inc
+      Description: Fixture drive
+      MediaType: SSD
+      SerialNumber: SN-DRV-750-0002
+      BlockSizeBytes: 512
+      CapacityBytes: 1920000000000
+      CapacityLogicalBlocks: 3750000000
+      CarrierApplicationVersion: "1.0"
+      InterfaceSpeedMbps: 24000
+      InterfaceType: SAS
+      LegacyBootPriority: None
+      Location: Bay 0
+      LocationFormat: Bay
+      PowerOnHours: 100
+      PredictedMediaLifeLeftPercent: 100
+      UncorrectedReadErrors: 0
+      UncorrectedWriteErrors: 0
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/System.Embedded.1/Memory:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/Memory/DIMM.Socket.A1
+
+  /redfish/v1/Systems/System.Embedded.1/Memory/DIMM.Socket.A1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/Memory/DIMM.Socket.A1
+      Id: DIMM.Socket.A1
+      Name: DIMM A1
+      BusWidthBits: 72
+      CacheSizeMiB: 0
+      CapacityMiB: 65536
+      DataWidthBits: 64
+      DeviceLocator: DIMM A1
+      ErrorCorrection: MultiBitECC
+      LogicalSizeMiB: 0
+      MemoryLocation:
+        Socket: 1
+      MemoryType: DRAM
+      NonVolatileSizeMiB: 0
+      PersistentRegionSizeLimitMiB: 0
+      RankCount: 2
+      VolatileRegionSizeLimitMiB: 65536
+      VolatileSizeMiB: 65536
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/System.Embedded.1/EthernetInterfaces:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/EthernetInterfaces/NIC.Embedded.1-1-1
+
+  /redfish/v1/Systems/System.Embedded.1/EthernetInterfaces/NIC.Embedded.1-1-1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/EthernetInterfaces/NIC.Embedded.1-1-1
+      Id: NIC.Embedded.1-1-1
+      Name: Ethernet Interface 1
+      FullDuplex: true
+      InterfaceEnabled: true
+      LinkStatus: LinkUp
+      MACAddress: "02:00:00:00:00:04"
+      SpeedMbps: 10000
+      UefiDevicePath: "Fixture/NIC1"
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/System.Embedded.1/Processors:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/Processors/CPU.Socket.1
+
+  /redfish/v1/Systems/System.Embedded.1/Processors/CPU.Socket.1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/Processors/CPU.Socket.1
+      Id: CPU.Socket.1
+      Name: Processor 1
+      InstructionSet: x86-64
+      Manufacturer: Fixture Silicon
+      MaxSpeedMHz: 2800
+      Model: Fixture Xeon Scalable Model
+      ProcessorArchitecture: x86
+      ProcessorType: CPU
+      Socket: CPU.Socket.1
+      TotalCores: 32
+      TotalThreads: 64
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Chassis/Enclosure.Internal.0-1/Thermal:
+    body:
+      "@odata.id": /redfish/v1/Chassis/Enclosure.Internal.0-1/Thermal
+      Id: Thermal
+      Name: Thermal
+      Fans:
+        - MemberId: "0"
+          Name: Fan1
+          Reading: 65
+          ReadingUnits: Percent
+          Status:
+            State: Enabled
+            Health: OK
+      Temperatures:
+        - MemberId: "0"
+          Name: CPU1 Temp
+          PhysicalContext: CPU
+          ReadingCelsius: 48
+          SensorNumber: 1
+          UpperThresholdCritical: 90
+          UpperThresholdFatal: 95
+          Status:
+            State: Enabled
+            Health: OK
+
+  /redfish/v1/Chassis/Enclosure.Internal.0-1/Power:
+    body:
+      "@odata.id": /redfish/v1/Chassis/Enclosure.Internal.0-1/Power
+      PowerSupplies:
+        - MemberId: "0"
+          Model: FIXTURE-DELL-PSU-1400
+          Name: PS1
+          PowerCapacityWatts: 1400
+          PowerSupplyType: AC
+          SerialNumber: SN-PSU-750-0002
+          SparePartNumber: PN-PSU-750-0002
+          LastPowerOutputWatts: 400
+          LineInputVoltage: 220
+          LineInputVoltageType: AC220V
+          Manufacturer: Fixture Power Inc
+          Status:
+            State: Enabled
+            Health: OK
+      PowerControl:
+        - MemberId: "0"
+          PowerCapacityWatts: 2800
+          PowerConsumedWatts: 780
+          PowerMetrics:
+            AverageConsumedWatts: 750

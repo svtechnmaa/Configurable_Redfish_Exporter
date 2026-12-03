@@ -1,0 +1,57 @@
+# HELP PhysicalServer_Query physical server query status
+# TYPE PhysicalServer_Query gauge
+PhysicalServer_Query{ServerAddress="192.0.2.10"} 1.0
+# HELP PhysicalServer_State physical server state status
+# TYPE PhysicalServer_State gauge
+PhysicalServer_State{BiosVersion="U46 v2.20",HostName="fixture-hpe-gen11",IndicatorLED="Off",Manufacturer="HPE",Model="ProLiant DL380 Gen11",PowerState="On",SKU="SKU-HPE-0001",SerialNumber="SN-HPE-0001",ServerAddress="192.0.2.10",TotalSystemMemoryGiB="256"} 0.0
+# HELP PhysicalServer_Health physical server health status
+# TYPE PhysicalServer_Health gauge
+PhysicalServer_Health{BiosVersion="U46 v2.20",HostName="fixture-hpe-gen11",IndicatorLED="Off",Manufacturer="HPE",Model="ProLiant DL380 Gen11",SKU="SKU-HPE-0001",SerialNumber="SN-HPE-0001",ServerAddress="192.0.2.10",TotalSystemMemoryGiB="256"} 0.0
+# HELP PhysicalServer_PhysicalDriveStatus physical server metal drive status
+# TYPE PhysicalServer_PhysicalDriveStatus gauge
+PhysicalServer_PhysicalDriveStatus{BlockSizeBytes="512",CapacityB="800000000000",CapacityGB="800",HostName="fixture-hpe-gen11",MediaType="SSD",Model="FIXTURE-SSD-800",SerialNumber="SN-DRV-0001",ServerAddress="192.0.2.10"} 0.0
+# HELP PhysicalServer_PhysicalDriveHealth physical server metal drive health
+# TYPE PhysicalServer_PhysicalDriveHealth gauge
+PhysicalServer_PhysicalDriveHealth{BlockSizeBytes="512",CapacityB="800000000000",CapacityGB="800",HostName="fixture-hpe-gen11",MediaType="SSD",Model="FIXTURE-SSD-800",SerialNumber="SN-DRV-0001",ServerAddress="192.0.2.10"} 0.0
+# HELP PhysicalServer_MemoryDIMMStatus physical server memory dimm status
+# TYPE PhysicalServer_MemoryDIMMStatus gauge
+PhysicalServer_MemoryDIMMStatus{CapacityMiB="32768",DeviceLocator="PROC1_DIMM1",ErrorCorrection="MultiBitECC",HostName="fixture-hpe-gen11",Manufacturer="Unknown",MemoryType="DRAM",SerialNumber="SN-DIMM-0001",ServerAddress="192.0.2.10"} 0.0
+# HELP PhysicalServer_MemoryDIMMHealth physical server memory dimm health
+# TYPE PhysicalServer_MemoryDIMMHealth gauge
+PhysicalServer_MemoryDIMMHealth{CapacityMiB="32768",DeviceLocator="PROC1_DIMM1",ErrorCorrection="MultiBitECC",HostName="fixture-hpe-gen11",Manufacturer="Unknown",MemoryType="DRAM",SerialNumber="SN-DIMM-0001",ServerAddress="192.0.2.10"} 0.0
+# HELP PhysicalServer_EthernetInterfaceStatus physical server interface network status
+# TYPE PhysicalServer_EthernetInterfaceStatus gauge
+PhysicalServer_EthernetInterfaceStatus{HostName="fixture-hpe-gen11",MACAddress="02:00:00:00:00:01",ServerAddress="192.0.2.10",SpeedMbps="1000"} 0.0
+# HELP PhysicalServer_EthernetInterfaceHealth physical server interface network health
+# TYPE PhysicalServer_EthernetInterfaceHealth gauge
+PhysicalServer_EthernetInterfaceHealth{HostName="fixture-hpe-gen11",MACAddress="02:00:00:00:00:01",ServerAddress="192.0.2.10",SpeedMbps="1000"} 0.0
+# HELP PhysicalServer_processorStatus physical server processor status
+# TYPE PhysicalServer_processorStatus gauge
+PhysicalServer_processorStatus{HostName="fixture-hpe-gen11",InstructionSet="x86-64",Manufacturer="Fixture Silicon",MaxSpeedMHz="2400",Model="Fixture CPU Model",ServerAddress="192.0.2.10",Socket="Proc 1",TotalCores="32",TotalThreads="64"} 0.0
+# HELP PhysicalServer_processorHealth physical server processor health
+# TYPE PhysicalServer_processorHealth gauge
+PhysicalServer_processorHealth{HostName="fixture-hpe-gen11",InstructionSet="x86-64",Manufacturer="Fixture Silicon",MaxSpeedMHz="2400",Model="Fixture CPU Model",ServerAddress="192.0.2.10",Socket="Proc 1",TotalCores="32",TotalThreads="64"} 0.0
+# HELP PhysicalServer_fanStatus physical server fan status
+# TYPE PhysicalServer_fanStatus gauge
+PhysicalServer_fanStatus{HostName="fixture-hpe-gen11",Name="Fan 1",ServerAddress="192.0.2.10"} 0.0
+# HELP PhysicalServer_fanReadingPercent physical server fan reading percent
+# TYPE PhysicalServer_fanReadingPercent gauge
+PhysicalServer_fanReadingPercent{HostName="fixture-hpe-gen11",Name="Fan 1",ServerAddress="192.0.2.10"} 60.0
+# HELP PhysicalServer_temperatureReading physical server temperature reading percent
+# TYPE PhysicalServer_temperatureReading gauge
+PhysicalServer_temperatureReading{HostName="fixture-hpe-gen11",Name="CPU1 Temp",PhysicalContext="CPU",ServerAddress="192.0.2.10"} 45.0
+# HELP PhysicalServer_powerSupplieStatus physical server power supplie status
+# TYPE PhysicalServer_powerSupplieStatus gauge
+PhysicalServer_powerSupplieStatus{HostName="fixture-hpe-gen11",LineInputVoltage="220",LineInputVoltageType="AC220V",Manufacturer="Fixture Power Inc",Model="FIXTURE-PSU-800",PowerCapacityWatts="800",PowerOutputWatts="Unknown",PowerSupplyType="AC",SerialNumber="SN-PSU-0001",ServerAddress="192.0.2.10"} 0.0
+# HELP PhysicalServer_LastPowerOutputWatts physical server power supplie status
+# TYPE PhysicalServer_LastPowerOutputWatts gauge
+PhysicalServer_LastPowerOutputWatts{HostName="fixture-hpe-gen11",LineInputVoltage="220",LineInputVoltageType="AC220V",Manufacturer="Fixture Power Inc",Model="FIXTURE-PSU-800",PowerCapacityWatts="800",PowerOutputWatts="Unknown",PowerSupplyType="AC",SerialNumber="SN-PSU-0001",ServerAddress="192.0.2.10"} 210.0
+# HELP PhysicalServer_CPUUtilizationPercent physical server cpu utilization percent
+# TYPE PhysicalServer_CPUUtilizationPercent gauge
+PhysicalServer_CPUUtilizationPercent{HostName="fixture-hpe-gen11",ServerAddress="192.0.2.10"} 18.0
+# HELP PhysicalServer_JitterCount physical server jitter count
+# TYPE PhysicalServer_JitterCount gauge
+PhysicalServer_JitterCount{HostName="fixture-hpe-gen11",ServerAddress="192.0.2.10"} 0.0
+# HELP PhysicalServer_MemoryBusUtilPercent physical server memory bus utilization percent
+# TYPE PhysicalServer_MemoryBusUtilPercent gauge
+PhysicalServer_MemoryBusUtilPercent{HostName="fixture-hpe-gen11",ServerAddress="192.0.2.10"} 22.0

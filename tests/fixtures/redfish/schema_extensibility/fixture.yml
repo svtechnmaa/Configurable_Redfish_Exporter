@@ -1,0 +1,45 @@
+# A previously-unknown vendor/model, entirely synthetic, used to prove
+# SC-007/SC-008: adding support requires only new YAML files, no shared
+# Python change.
+token_uri: /redfish/v1/SessionService/Sessions
+login:
+  token: FIXTURE-EXAMPLEVENDOR-TOKEN
+  location: /redfish/v1/SessionService/Sessions/1
+logout:
+  status: 200
+
+routes:
+  /redfish/v1/:
+    body:
+      Id: RootService
+      Systems:
+        "@odata.id": /redfish/v1/Systems
+
+  /redfish/v1/Systems:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1
+
+  /redfish/v1/Systems/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1
+      Id: "1"
+      Name: Example System
+      Manufacturer: ExampleVendor
+      Model: ExampleModel X1
+      CustomField: custom-value-42
+
+  /redfish/v1/Systems/1/Widgets:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/Widgets/1
+
+  /redfish/v1/Systems/1/Widgets/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/Widgets/1
+      Id: W1
+      Name: Widget 1
+      SpeedRpm: 1200
+      Status:
+        State: Enabled
+        Health: OK

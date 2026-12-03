@@ -1,0 +1,20 @@
+# Test-only v2 CommonSchema fixture (SC-007/SC-008) — NOT the shipped
+# production Common.yml (that one is migrated separately by T021).
+Version: 2
+Kind: CommonSchema
+Bootstrap:
+  ServiceRoot:
+    Capture:
+      service_root: "$.Id"
+      systems_collection: '$.Systems."@odata.id"'
+  System:
+    Capture:
+      system_id: "$.Id"
+      manufacturer: "$.Manufacturer"
+      model: "$.Model"
+ModelSchemas:
+  - Id: example-vendor
+    Priority: 100
+    ManufacturerRegex: "ExampleVendor"
+    ModelRegex: "ExampleModel"
+    Schema: ExampleVendorModel.yml

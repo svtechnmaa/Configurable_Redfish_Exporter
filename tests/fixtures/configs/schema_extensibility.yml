@@ -1,0 +1,21 @@
+Auth:
+  Username: readonly
+  Password: fixture-not-a-real-secret
+Metrics:
+  - Name: PhysicalServer_WidgetStatus
+    Description: 'example widget status'
+    Type: Gauge
+    Label: ["ServerAddress", "Name"]
+    Datapoint: Widget
+    Result: State
+    StatusCode:
+      ENABLED: 0
+      WARNING: 1
+      DISABLED: 2
+      UNKNOWN: 99
+  - Name: PhysicalServer_WidgetSpeedRpm
+    Description: 'example widget speed rpm'
+    Type: Gauge
+    Label: ["ServerAddress", "Name"]
+    Datapoint: Widget
+    Result: SpeedRpm

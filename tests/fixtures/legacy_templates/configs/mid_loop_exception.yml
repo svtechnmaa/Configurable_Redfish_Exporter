@@ -1,0 +1,29 @@
+# Deliberately declares the SAME metric Name twice. The first Gauge()
+# registers and .set()s successfully; the second Gauge(...) construction on
+# the same fresh CollectorRegistry raises `ValueError: Duplicated timeseries
+# in CollectorRegistry` from inside the per-metric emission loop — this is
+# the exact "exception raised during/after per-metric emission has begun"
+# class documented in compatibility-baseline.md §1, used to prove today's
+# actual (not hypothesized) partial-metric-plus-Query=0 behavior.
+Auth:
+  Username: readonly
+  Password: fixture-not-a-real-secret
+Metrics:
+  - Name: PhysicalServer_State
+    Description: 'physical server state status'
+    Type: Gauge
+    Label: ["ServerAddress"]
+    Datapoint: Common
+    Result: State
+    StatusCode:
+      ENABLED: 0
+      UNKNOWN: 99
+  - Name: PhysicalServer_State
+    Description: 'duplicate on purpose'
+    Type: Gauge
+    Label: ["ServerAddress"]
+    Datapoint: Common
+    Result: State
+    StatusCode:
+      ENABLED: 0
+      UNKNOWN: 99
