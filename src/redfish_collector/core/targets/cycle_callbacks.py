@@ -358,17 +358,13 @@ def make_run_lane(
         nonlocal capture
         if capture is None:
             capture = RawCapture(raw_debug_store, target.key, context.cycle_id)
-        # Bound attempt metadata even for cycles that repeatedly restart lanes.
-        if len(capture.attempts) >= 32:
-            if not capture.truncated:
-                capture.truncated = True
-                if target.active_cycle is context:
-                    capture.write()
-            return await run_lane(context, lane)
         metadata = {"id": len(capture.attempts) + 1, "lane": lane.value.lower(),
                     "status": "running", "failed_requests": 0, "started_at": time.time()}
-        capture.attempts.append(metadata)
-        capture.used_bytes += 256
+        was_truncated = capture.truncated
+        if not capture.add_attempt(metadata):
+            if not was_truncated and target.active_cycle is context:
+                capture.write()
+            return await run_lane(context, lane)
         observer = RawAttempt(capture, context, target, metadata)
         context_token = active_capture.set(observer)
         old_generation = (target.fast if lane == Lane.FAST else target.slow).generation

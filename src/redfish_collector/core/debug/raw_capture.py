@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 import json
 import logging
 import re
+import sys
 import time
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -65,7 +66,8 @@ class RawCapture:
     started_at: float = field(default_factory=time.time)
     responses: list = field(default_factory=list)
     attempts: list = field(default_factory=list)
-    used_bytes: int = 2048  # reserve envelope/status space; final store checks exact size
+    _response_sizes: list[int] = field(default_factory=list, init=False)
+    _response_bytes: int = field(default=0, init=False)
     truncated: bool = False
     capture_errors: int = 0
     excluded_auth_responses: int = 0
@@ -77,22 +79,85 @@ class RawCapture:
             type(exc).__name__, errno_name, stage,
         )
 
+    def _document(self, updated_at: float) -> dict:
+        return {
+            "format_version": 1,
+            "scope": "observed_get_responses_only",
+            "cycle_id": self.cycle_id,
+            "started_at": self.started_at,
+            "updated_at": updated_at,
+            "contains_cached_responses": False,
+            "complete_target_snapshot": False,
+            "truncated": self.truncated,
+            "capture_errors": self.capture_errors,
+            "excluded_auth_responses": self.excluded_auth_responses,
+            "attempts": self.attempts,
+            "responses": [],
+        }
+
+    def _size(self, document: dict, extra_response_bytes: int = 0) -> int:
+        # Match the store's compact, ensure_ascii=True JSON encoding exactly.
+        # Only the small envelope is reserialized; retained bodies are counted
+        # from their sizes at admission, avoiding quadratic body serialization.
+        count = len(self.responses) + bool(extra_response_bytes)
+        return (len(json.dumps(document, separators=(",", ":")))
+                + self._response_bytes + extra_response_bytes + max(0, count - 1))
+
+    def _fits(self, *, attempt: dict | None = None, response_bytes: int = 0) -> bool:
+        document = self._document(-sys.float_info.max)
+        # Reserve the serialized completion fields before admitting data. The
+        # float has the longest timestamp representation; status is the longest
+        # terminal status. Counters reserve 20 decimal digits, or their actual
+        # size if already larger. write() rechecks actual sizes defensively.
+        document["truncated"] = False  # JSON false is longer than true
+        for key in ("capture_errors", "excluded_auth_responses"):
+            document[key] = max(document[key], 10**20 - 1)
+        document["attempts"] = []
+        for metadata in [*self.attempts, *([attempt] if attempt is not None else [])]:
+            reserved = dict(metadata)
+            if reserved.get("status") == "running":
+                reserved.update(status="failed_or_cancelled", finished_at=-sys.float_info.max,
+                                failed_requests=max(reserved["failed_requests"], 10**20 - 1))
+            document["attempts"].append(reserved)
+        return self._size(document, response_bytes) <= self.store.max_file_bytes
+
+    def add_attempt(self, metadata: dict) -> bool:
+        try:
+            if len(self.attempts) < 32 and self._fits(attempt=metadata):
+                self.attempts.append(metadata)
+                return True
+        except Exception as exc:
+            self.capture_errors += 1
+            self.warn(exc)
+        self.truncated = True
+        return False
+
+    def add_response(self, record: dict) -> None:
+        size = len(json.dumps(record, separators=(",", ":")))
+        if not self._fits(response_bytes=size):
+            self.truncated = True
+            return
+        self.responses.append(record)
+        self._response_sizes.append(size)
+        self._response_bytes += size
+
     def write(self) -> None:
         try:
-            self.store.write(*self.target_key, "RawData.json", {
-                "format_version": 1,
-                "scope": "observed_get_responses_only",
-                "cycle_id": self.cycle_id,
-                "started_at": self.started_at,
-                "updated_at": time.time(),
-                "contains_cached_responses": False,
-                "complete_target_snapshot": False,
-                "truncated": self.truncated,
-                "capture_errors": self.capture_errors,
-                "excluded_auth_responses": self.excluded_auth_responses,
-                "attempts": self.attempts,
-                "responses": self.responses,
-            })
+            document = self._document(time.time())
+            # Normally reservations already cover all growth. Recheck mutable
+            # counters/metadata so even exceptional growth cannot strand an
+            # oversized artifact. Drop responses before their attempt metadata.
+            while self._size(document) > self.store.max_file_bytes:
+                self.truncated = document["truncated"] = True
+                if self.responses:
+                    self.responses.pop()
+                    self._response_bytes -= self._response_sizes.pop()
+                elif self.attempts:
+                    self.attempts.pop()
+                else:
+                    break  # the store reports an envelope that cannot fit
+            document["responses"] = self.responses
+            self.store.write(*self.target_key, "RawData.json", document)
         except Exception as exc:
             self.warn(exc)
 
@@ -129,12 +194,7 @@ class RawAttempt:
                 "attempt": self.metadata["id"], "lane": self.metadata["lane"],
                 "body": _redact(payload, token),
             }
-            size = len(json.dumps(record, separators=(",", ":"))) + 1
-            if capture.used_bytes + size > capture.store.max_file_bytes:
-                capture.truncated = True
-                return
-            capture.responses.append(record)
-            capture.used_bytes += size
+            capture.add_response(record)
         except Exception as exc:
             capture.capture_errors += 1
             capture.truncated = True
