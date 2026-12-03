@@ -1,0 +1,7 @@
+# Shared local test tooling. Runtime dependencies are installed from setup.py.
+pytest==9.1.0
+# Required by starlette.testclient.TestClient for in-process HTTP contract tests.
+httpx2
+# Bounds every test so an accidental async deadlock fails fast instead of hanging.
+pytest-timeout
+
