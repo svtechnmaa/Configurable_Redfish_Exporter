@@ -1,0 +1,262 @@
+# v2 migration of HPEProLiantGen11.yml (T021), field-for-field equivalent to
+# the shipped v1 file, proven byte-identical against the T002 golden fixture
+# via tests/contract/test_v2_schema_compat.py.
+Version: 2
+Kind: VendorModelSchema
+Model: HPE ProLiant Gen11
+Collection:
+  Fast:
+    Resources: [Common, Thermal, Power]
+  Slow:
+    Resources: [ArrayController, MemoryDIMM, EthernetInterface, Processor]
+Resources:
+  Common:
+    Strategies:
+      - Id: main
+        Kind: object
+        URI: "/redfish/v1/Systems/{{ system_id }}"
+  ArrayController:
+    Strategies:
+      - Id: main
+        Kind: collection
+        URI: "/redfish/v1/Systems/{{ system_id }}/Storage"
+        Members: '$.Members[*]."@odata.id"'
+        Children:
+          PhysicalDrive:
+            Strategies:
+              - Id: main
+                Kind: inline-collection
+                Members: "$.Drives[*]"
+  MemoryDIMM:
+    Strategies:
+      - Id: main
+        Kind: collection
+        URI: "/redfish/v1/Systems/{{ system_id }}/Memory"
+        Members: '$.Members[*]."@odata.id"'
+  EthernetInterface:
+    Strategies:
+      - Id: main
+        Kind: collection
+        URI: "/redfish/v1/Systems/{{ system_id }}/EthernetInterfaces"
+        Members: '$.Members[*]."@odata.id"'
+  Processor:
+    Strategies:
+      - Id: main
+        Kind: collection
+        URI: "/redfish/v1/Systems/{{ system_id }}/Processors"
+        Members: '$.Members[*]."@odata.id"'
+  Thermal:
+    Strategies:
+      - Id: main
+        Kind: object
+        URI: "/redfish/v1/Chassis/{{ system_id }}/Thermal"
+        Children:
+          Fans:
+            Strategies:
+              - Id: main
+                Kind: inline-collection
+                Members: "$.Fans[*]"
+          Temperatures:
+            Strategies:
+              - Id: main
+                Kind: inline-collection
+                Members: "$.Temperatures[*]"
+  Power:
+    Strategies:
+      - Id: main
+        Kind: object
+        URI: "/redfish/v1/Chassis/{{ system_id }}/Power"
+        Children:
+          PowerSupplies:
+            Strategies:
+              - Id: main
+                Kind: inline-collection
+                Members: "$.PowerSupplies[*]"
+          PowerControl:
+            Strategies:
+              - Id: main
+                Kind: inline-collection
+                Members: "$.PowerControl[*]"
+
+Components:
+  Common:
+    Records: {Resource: Common, Select: object}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      AssetTag: {Type: string, Select: [{Path: "$.AssetTag"}]}
+      BiosVersion: {Type: string, Select: [{Path: "$.BiosVersion"}]}
+      HostName: {Type: string, Select: [{Path: "$.HostName"}]}
+      IndicatorLED: {Type: string, Select: [{Path: "$.IndicatorLED"}]}
+      Manufacturer: {Type: string, Select: [{Path: "$.Manufacturer"}]}
+      MemoryHealthRollupStatus: {Type: string, Select: [{Path: "$.MemorySummary.Status.HealthRollup"}]}
+      TotalSystemMemoryGiB: {Type: number, Select: [{Path: "$.MemorySummary.TotalSystemMemoryGiB"}]}
+      TotalSystemPersistentMemoryGiB: {Type: number, Select: [{Path: "$.MemorySummary.TotalSystemPersistentMemoryGiB"}]}
+      Model: {Type: string, Select: [{Path: "$.Model"}]}
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+      PowerState: {Type: string, Select: [{Path: "$.PowerState"}]}
+      ProcessorCountSummary: {Type: number, Select: [{Path: "$.ProcessorSummary.Count"}]}
+      ProcessorModelSummary: {Type: string, Select: [{Path: "$.ProcessorSummary.Model"}]}
+      ProcessorHealthRollupStatus: {Type: string, Select: [{Path: "$.ProcessorSummary.Status.HealthRollup"}]}
+      SKU: {Type: string, Select: [{Path: "$.SKU"}]}
+      SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+      Status: {Type: status, Select: [{Path: "$.Status"}]}
+      SystemType: {Type: string, Select: [{Path: "$.SystemType"}]}
+      UUID: {Type: string, Select: [{Path: "$.UUID"}]}
+      AvgCPU0Freq: {Type: number, Select: [{Path: "$.Oem.Hpe.SystemUsage.AvgCPU0Freq"}]}
+      CPU0Power: {Type: number, Select: [{Path: "$.Oem.Hpe.SystemUsage.CPU0Power"}]}
+      CPUICUtil: {Type: number, Select: [{Path: "$.Oem.Hpe.SystemUsage.CPUICUtil"}]}
+      CPUUtil: {Type: number, Select: [{Path: "$.Oem.Hpe.SystemUsage.CPUUtil"}]}
+      IOBusUtil: {Type: number, Select: [{Path: "$.Oem.Hpe.SystemUsage.IOBusUtil"}]}
+      JitterCount: {Type: number, Select: [{Path: "$.Oem.Hpe.SystemUsage.JitterCount"}]}
+      MemoryBusUtil: {Type: number, Select: [{Path: "$.Oem.Hpe.SystemUsage.MemoryBusUtil"}]}
+
+  ArrayController:
+    Records: {Resource: ArrayController, Select: members}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      AdapterType: {Type: string, Select: [{Path: "$.AdapterType"}]}
+      ControllerPartNumber: {Type: string, Select: [{Path: "$.ControllerPartNumber"}]}
+      CurrentOperatingMode: {Type: string, Select: [{Path: "$.CurrentOperatingMode"}]}
+      Description: {Type: string, Select: [{Path: "$.Description"}]}
+      DriveWriteCache: {Type: string, Select: [{Path: "$.DriveWriteCache"}]}
+      HardwareRevision: {Type: string, Select: [{Path: "$.HardwareRevision"}]}
+      InternalPortCount: {Type: number, Select: [{Path: "$.InternalPortCount"}]}
+      Location: {Type: string, Select: [{Path: "$.Location"}]}
+      LocationFormat: {Type: string, Select: [{Path: "$.LocationFormat"}]}
+      Model: {Type: string, Select: [{Path: "$.Model"}]}
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+      ReadCachePercent: {Type: number, Select: [{Path: "$.ReadCachePercent"}]}
+      SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+      WriteCacheWithoutBackupPowerEnabled: {Type: boolean, Select: [{Path: "$.WriteCacheWithoutBackupPowerEnabled"}]}
+      Status: {Type: status, Select: [{Path: "$.Status"}]}
+    Children:
+      PhysicalDrive:
+        Records: {Resource: ArrayController.PhysicalDrive, Select: members}
+        Identity: {Select: [{Path: "$.Id"}]}
+        Fields:
+          SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+          BlockSizeBytes: {Type: number, Select: [{Path: "$.BlockSizeBytes"}]}
+          CapacityGB: {Type: number, Select: [{Path: "$.CapacityGB"}]}
+          CapacityLogicalBlocks: {Type: number, Select: [{Path: "$.CapacityLogicalBlocks"}]}
+          CapacityMiB: {Type: number, Select: [{Path: "$.CapacityMiB"}]}
+          CapacityB: {Type: number, Select: [{Path: "$.CapacityBytes"}]}
+          CarrierApplicationVersion: {Type: string, Select: [{Path: "$.CarrierApplicationVersion"}]}
+          InterfaceSpeedMbps: {Type: number, Select: [{Path: "$.InterfaceSpeedMbps"}]}
+          InterfaceType: {Type: string, Select: [{Path: "$.InterfaceType"}]}
+          LegacyBootPriority: {Type: string, Select: [{Path: "$.LegacyBootPriority"}]}
+          Location: {Type: string, Select: [{Path: "$.Location"}]}
+          LocationFormat: {Type: string, Select: [{Path: "$.LocationFormat"}]}
+          MediaType: {Type: string, Select: [{Path: "$.MediaType"}]}
+          Model: {Type: string, Select: [{Path: "$.Model"}]}
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          PowerOnHours: {Type: number, Select: [{Path: "$.PowerOnHours"}]}
+          SSDEnduranceUtilizationPercentage: {Type: number, Select: [{Path: "$.PredictedMediaLifeLeftPercent"}]}
+          UncorrectedReadErrors: {Type: number, Select: [{Path: "$.UncorrectedReadErrors"}]}
+          UncorrectedWriteErrors: {Type: number, Select: [{Path: "$.UncorrectedWriteErrors"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+  MemoryDIMM:
+    Records: {Resource: MemoryDIMM, Select: members}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      BusWidthBits: {Type: number, Select: [{Path: "$.BusWidthBits"}]}
+      CacheSizeMiB: {Type: number, Select: [{Path: "$.CacheSizeMiB"}]}
+      CapacityMiB: {Type: number, Select: [{Path: "$.CapacityMiB"}]}
+      SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+      DataWidthBits: {Type: number, Select: [{Path: "$.DataWidthBits"}]}
+      DeviceLocator: {Type: string, Select: [{Path: "$.DeviceLocator"}]}
+      ErrorCorrection: {Type: string, Select: [{Path: "$.ErrorCorrection"}]}
+      LogicalSizeMiB: {Type: number, Select: [{Path: "$.LogicalSizeMiB"}]}
+      MemoryLocation: {Type: object, Select: [{Path: "$.MemoryLocation"}]}
+      MemoryType: {Type: string, Select: [{Path: "$.MemoryType"}]}
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+      NonVolatileSizeMiB: {Type: number, Select: [{Path: "$.NonVolatileSizeMiB"}]}
+      PersistentRegionSizeLimitMiB: {Type: number, Select: [{Path: "$.PersistentRegionSizeLimitMiB"}]}
+      RankCount: {Type: number, Select: [{Path: "$.RankCount"}]}
+      VendorID: {Type: string, Select: [{Path: "$.VendorID"}]}
+      VolatileRegionSizeLimitMiB: {Type: number, Select: [{Path: "$.VolatileRegionSizeLimitMiB"}]}
+      VolatileSizeMiB: {Type: number, Select: [{Path: "$.VolatileSizeMiB"}]}
+      Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+  EthernetInterface:
+    Records: {Resource: EthernetInterface, Select: members}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      FullDuplex: {Type: boolean, Select: [{Path: "$.FullDuplex"}]}
+      InterfaceEnabled: {Type: boolean, Select: [{Path: "$.InterfaceEnabled"}]}
+      LinkStatus: {Type: string, Select: [{Path: "$.LinkStatus"}]}
+      MACAddress: {Type: string, Select: [{Path: "$.MACAddress"}]}
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+      SpeedMbps: {Type: number, Select: [{Path: "$.SpeedMbps"}]}
+      Status: {Type: status, Select: [{Path: "$.Status"}]}
+      UefiDevicePath: {Type: string, Select: [{Path: "$.UefiDevicePath"}]}
+
+  Processor:
+    Records: {Resource: Processor, Select: members}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      InstructionSet: {Type: string, Select: [{Path: "$.InstructionSet"}]}
+      Manufacturer: {Type: string, Select: [{Path: "$.Manufacturer"}]}
+      MaxSpeedMHz: {Type: number, Select: [{Path: "$.MaxSpeedMHz"}]}
+      Model: {Type: string, Select: [{Path: "$.Model"}]}
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+      ProcessorArchitecture: {Type: string, Select: [{Path: "$.ProcessorArchitecture"}]}
+      ProcessorType: {Type: string, Select: [{Path: "$.ProcessorType"}]}
+      Socket: {Type: string, Select: [{Path: "$.Socket"}]}
+      TotalCores: {Type: number, Select: [{Path: "$.TotalCores"}]}
+      TotalThreads: {Type: number, Select: [{Path: "$.TotalThreads"}]}
+      Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+  Power:
+    Records: {Resource: Power, Select: object}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+    Children:
+      PowerSupplies:
+        Records: {Resource: Power.PowerSupplies, Select: members}
+        Identity: {Select: [{Path: "$.MemberId"}]}
+        Fields:
+          Model: {Type: string, Select: [{Path: "$.Model"}]}
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          PowerCapacityWatts: {Type: number, Select: [{Path: "$.PowerCapacityWatts"}]}
+          PowerSupplyType: {Type: string, Select: [{Path: "$.PowerSupplyType"}]}
+          SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+          SparePartNumber: {Type: string, Select: [{Path: "$.SparePartNumber"}]}
+          LastPowerOutputWatts: {Type: number, Select: [{Path: "$.LastPowerOutputWatts"}]}
+          LineInputVoltage: {Type: number, Select: [{Path: "$.LineInputVoltage"}]}
+          LineInputVoltageType: {Type: string, Select: [{Path: "$.LineInputVoltageType"}]}
+          Manufacturer: {Type: string, Select: [{Path: "$.Manufacturer"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+      # NOTE: no PowerControl child here, intentionally — v1 HPEProLiantGen11.yml's
+      # own PowerControl Id JSONPath ("$.Power.PowerControl[*].MemberId", missing
+      # the "[*]" its sibling PowerSupplies path has after "Power") never matches
+      # the real (list-wrapped) raw Power value, so `dataReconstructor` never adds
+      # a "PowerControl" key for HPE either — confirmed against the shipped file
+      # and preserved byte-for-byte (see tests/fixtures/golden/README.md).
+
+  Thermal:
+    Records: {Resource: Thermal, Select: object}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+    Children:
+      Fans:
+        Records: {Resource: Thermal.Fans, Select: members}
+        Identity: {Select: [{Path: "$.MemberId"}]}
+        Fields:
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          Reading: {Type: number, Select: [{Path: "$.Reading"}]}
+          ReadingUnits: {Type: string, Select: [{Path: "$.ReadingUnits"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+      Temperatures:
+        Records: {Resource: Thermal.Temperatures, Select: members}
+        Identity: {Select: [{Path: "$.MemberId"}]}
+        Fields:
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          PhysicalContext: {Type: string, Select: [{Path: "$.PhysicalContext"}]}
+          ReadingCelsius: {Type: number, Select: [{Path: "$.ReadingCelsius"}]}
+          SensorNumber: {Type: number, Select: [{Path: "$.SensorNumber"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+          UpperThresholdCritical: {Type: number, Select: [{Path: "$.UpperThresholdCritical"}]}
+          UpperThresholdFatal: {Type: number, Select: [{Path: "$.UpperThresholdFatal"}]}

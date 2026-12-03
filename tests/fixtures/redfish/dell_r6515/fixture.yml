@@ -1,0 +1,231 @@
+# Sanitized Dell PowerEdge R6515 Redfish response tree. No real hostnames/
+# serials/credentials — every value below is synthetic. Field shapes mirror
+# the subset DellPowerEdgeR6515.yml/Common.yml actually crawl. Structurally
+# identical to dell_r650's fixture (same Dell resource shapes/URIs); only
+# the Model string, identifiers, and a couple of sanitized values differ.
+token_uri: /redfish/v1/SessionService/Sessions
+login:
+  token: FIXTURE-DELL-TOKEN
+  location: /redfish/v1/SessionService/Sessions/1
+logout:
+  status: 200
+
+routes:
+  /redfish/v1/:
+    body:
+      Id: RootService
+      Systems:
+        "@odata.id": /redfish/v1/Systems
+
+  /redfish/v1/Systems:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1
+
+  /redfish/v1/Systems/System.Embedded.1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1
+      Id: System.Embedded.1
+      Name: System
+      Manufacturer: Dell Inc.
+      Model: PowerEdge R6515
+      SKU: SKU-DELL-6515-0001
+      SerialNumber: SN-DELL-6515-0001
+      UUID: 00000000-0000-0000-0000-000000000003
+      SystemType: Physical
+      HostName: fixture-dell-r6515
+      AssetTag: ASSET-0003
+      BiosVersion: "2.5.4"
+      PowerState: "On"
+      Status:
+        State: Enabled
+        Health: OK
+      MemorySummary:
+        TotalSystemMemoryGiB: 64
+        Status:
+          HealthRollup: OK
+      ProcessorSummary:
+        Count: 1
+        Model: Fixture EPYC Model
+        Status:
+          HealthRollup: OK
+
+  /redfish/v1/Systems/System.Embedded.1/Storage:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Slot.1-1
+
+  /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Slot.1-1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Slot.1-1
+      Id: RAID.Slot.1-1
+      Name: PERC Controller
+      AdapterType: SAS
+      ControllerPartNumber: PN-6515-0002
+      CurrentOperatingMode: RAID
+      Description: Fixture PERC controller
+      DriveWriteCache: Enabled
+      HardwareRevision: A
+      InternalPortCount: 4
+      Location: Slot 1
+      LocationFormat: PCI Slot
+      ReadCachePercent: 10
+      SerialNumber: SN-RAID-6515-0001
+      WriteCacheWithoutBackupPowerEnabled: false
+      StorageControllers:
+        - Model: PERC H345
+          Manufacturer: Dell Inc.
+      Status:
+        State: Enabled
+        Health: OK
+      Drives:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Slot.1-1/Drives/Disk.Bay.0
+
+  /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Slot.1-1/Drives/Disk.Bay.0:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Slot.1-1/Drives/Disk.Bay.0
+      Id: Disk.Bay.0
+      Name: Disk 0
+      Model: FIXTURE-DELL-SSD-480
+      Manufacturer: Fixture Storage Inc
+      Description: Fixture drive
+      MediaType: SSD
+      SerialNumber: SN-DRV-6515-0002
+      BlockSizeBytes: 512
+      CapacityBytes: 480000000000
+      CapacityLogicalBlocks: 937500000
+      CarrierApplicationVersion: "1.0"
+      InterfaceSpeedMbps: 12000
+      InterfaceType: SAS
+      LegacyBootPriority: None
+      Location: Bay 0
+      LocationFormat: Bay
+      PowerOnHours: 250
+      PredictedMediaLifeLeftPercent: 99
+      UncorrectedReadErrors: 0
+      UncorrectedWriteErrors: 0
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/System.Embedded.1/Memory:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/Memory/DIMM.Socket.A1
+
+  /redfish/v1/Systems/System.Embedded.1/Memory/DIMM.Socket.A1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/Memory/DIMM.Socket.A1
+      Id: DIMM.Socket.A1
+      Name: DIMM A1
+      BusWidthBits: 72
+      CacheSizeMiB: 0
+      CapacityMiB: 32768
+      DataWidthBits: 64
+      DeviceLocator: DIMM A1
+      ErrorCorrection: MultiBitECC
+      LogicalSizeMiB: 0
+      MemoryLocation:
+        Socket: 1
+      MemoryType: DRAM
+      NonVolatileSizeMiB: 0
+      PersistentRegionSizeLimitMiB: 0
+      RankCount: 2
+      VolatileRegionSizeLimitMiB: 32768
+      VolatileSizeMiB: 32768
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/System.Embedded.1/EthernetInterfaces:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/EthernetInterfaces/NIC.Embedded.1-1-1
+
+  /redfish/v1/Systems/System.Embedded.1/EthernetInterfaces/NIC.Embedded.1-1-1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/EthernetInterfaces/NIC.Embedded.1-1-1
+      Id: NIC.Embedded.1-1-1
+      Name: Ethernet Interface 1
+      FullDuplex: true
+      InterfaceEnabled: true
+      LinkStatus: LinkUp
+      MACAddress: "02:00:00:00:00:03"
+      SpeedMbps: 1000
+      UefiDevicePath: "Fixture/NIC1"
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/System.Embedded.1/Processors:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/Processors/CPU.Socket.1
+
+  /redfish/v1/Systems/System.Embedded.1/Processors/CPU.Socket.1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/Processors/CPU.Socket.1
+      Id: CPU.Socket.1
+      Name: Processor 1
+      InstructionSet: x86-64
+      Manufacturer: Fixture Silicon
+      MaxSpeedMHz: 2000
+      Model: Fixture EPYC Model
+      ProcessorArchitecture: x86
+      ProcessorType: CPU
+      Socket: CPU.Socket.1
+      TotalCores: 24
+      TotalThreads: 48
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Chassis/System.Embedded.1/Thermal:
+    body:
+      "@odata.id": /redfish/v1/Chassis/System.Embedded.1/Thermal
+      Id: Thermal
+      Name: Thermal
+      Fans:
+        - MemberId: "0"
+          Name: Fan1
+          Reading: 50
+          ReadingUnits: Percent
+          Status:
+            State: Enabled
+            Health: OK
+      Temperatures:
+        - MemberId: "0"
+          Name: CPU1 Temp
+          PhysicalContext: CPU
+          ReadingCelsius: 40
+          SensorNumber: 1
+          UpperThresholdCritical: 90
+          UpperThresholdFatal: 95
+          Status:
+            State: Enabled
+            Health: OK
+
+  /redfish/v1/Chassis/System.Embedded.1/Power:
+    body:
+      "@odata.id": /redfish/v1/Chassis/System.Embedded.1/Power
+      PowerSupplies:
+        - MemberId: "0"
+          Model: FIXTURE-DELL-PSU-600
+          Name: PS1
+          PowerCapacityWatts: 600
+          PowerSupplyType: AC
+          SerialNumber: SN-PSU-6515-0002
+          SparePartNumber: PN-PSU-6515-0002
+          LastPowerOutputWatts: 150
+          LineInputVoltage: 220
+          LineInputVoltageType: AC220V
+          Manufacturer: Fixture Power Inc
+          Status:
+            State: Enabled
+            Health: OK
+      PowerControl:
+        - MemberId: "0"
+          PowerCapacityWatts: 1100
+          PowerConsumedWatts: 260
+          PowerMetrics:
+            AverageConsumedWatts: 240

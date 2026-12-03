@@ -1,0 +1,242 @@
+# Sanitized HPE ProLiant Gen11 Redfish response tree for golden-baseline
+# capture (T002). No real hostnames/serials/credentials — every value below
+# is synthetic. Field shapes mirror the subset HPEProLiantGen11.yml/Common.yml
+# actually crawl.
+token_uri: /redfish/v1/SessionService/Sessions
+login:
+  token: FIXTURE-HPE-TOKEN
+  location: /redfish/v1/SessionService/Sessions/1
+logout:
+  status: 200
+
+routes:
+  /redfish/v1/:
+    body:
+      Id: RootService
+      Systems:
+        "@odata.id": /redfish/v1/Systems
+
+  /redfish/v1/Systems:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1
+
+  /redfish/v1/Systems/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1
+      Id: "1"
+      Name: Computer System
+      Manufacturer: HPE
+      Model: ProLiant DL380 Gen11
+      SKU: SKU-HPE-0001
+      SerialNumber: SN-HPE-0001
+      UUID: 00000000-0000-0000-0000-000000000001
+      SystemType: Physical
+      HostName: fixture-hpe-gen11
+      AssetTag: ASSET-0001
+      BiosVersion: U46 v2.20
+      IndicatorLED: "Off"
+      PowerState: "On"
+      Status:
+        State: Enabled
+        Health: OK
+      MemorySummary:
+        TotalSystemMemoryGiB: 256
+        TotalSystemPersistentMemoryGiB: 0
+        Status:
+          HealthRollup: OK
+      ProcessorSummary:
+        Count: 2
+        Model: Fixture CPU Model
+        Status:
+          HealthRollup: OK
+      Oem:
+        Hpe:
+          SystemUsage:
+            AvgCPU0Freq: 2400
+            CPU0Power: 65
+            CPUICUtil: 12
+            CPUUtil: 18
+            IOBusUtil: 4
+            JitterCount: 0
+            MemoryBusUtil: 22
+
+  /redfish/v1/Systems/1/Storage:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/Storage/ArrayController-1
+
+  /redfish/v1/Systems/1/Storage/ArrayController-1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/Storage/ArrayController-1
+      Id: ArrayController-1
+      Name: HPE Smart Array Controller
+      Model: HPE SR416i-a
+      AdapterType: SAS
+      ControllerPartNumber: PN-0001
+      CurrentOperatingMode: RAID
+      Description: Fixture array controller
+      DriveWriteCache: Enabled
+      HardwareRevision: A
+      InternalPortCount: 8
+      Location: Slot 0
+      LocationFormat: PCI Slot
+      ReadCachePercent: 10
+      SerialNumber: SN-AC-0001
+      WriteCacheWithoutBackupPowerEnabled: false
+      Status:
+        State: Enabled
+        Health: OK
+      Drives:
+        - "@odata.id": /redfish/v1/Systems/1/Storage/ArrayController-1/Drives/1
+
+  /redfish/v1/Systems/1/Storage/ArrayController-1/Drives/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/Storage/ArrayController-1/Drives/1
+      Id: "1"
+      Name: Drive 1
+      Model: FIXTURE-SSD-800
+      MediaType: SSD
+      SerialNumber: SN-DRV-0001
+      BlockSizeBytes: 512
+      CapacityGB: 800
+      CapacityBytes: 800000000000
+      CapacityLogicalBlocks: 1562500000
+      CapacityMiB: 762939
+      CarrierApplicationVersion: "1.0"
+      InterfaceSpeedMbps: 12000
+      InterfaceType: SAS
+      LegacyBootPriority: None
+      Location: Bay 1
+      LocationFormat: Bay
+      PowerOnHours: 1000
+      PredictedMediaLifeLeftPercent: 98
+      UncorrectedReadErrors: 0
+      UncorrectedWriteErrors: 0
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/1/Memory:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/Memory/DIMM_1
+
+  /redfish/v1/Systems/1/Memory/DIMM_1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/Memory/DIMM_1
+      Id: DIMM_1
+      Name: DIMM 1
+      BusWidthBits: 72
+      CacheSizeMiB: 0
+      CapacityMiB: 32768
+      SerialNumber: SN-DIMM-0001
+      DataWidthBits: 64
+      DeviceLocator: PROC1_DIMM1
+      ErrorCorrection: MultiBitECC
+      LogicalSizeMiB: 0
+      MemoryLocation:
+        Socket: 1
+      MemoryType: DRAM
+      NonVolatileSizeMiB: 0
+      PersistentRegionSizeLimitMiB: 0
+      RankCount: 2
+      VendorID: FIXTURE
+      VolatileRegionSizeLimitMiB: 32768
+      VolatileSizeMiB: 32768
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/1/EthernetInterfaces:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/EthernetInterfaces/NIC.1.1
+
+  /redfish/v1/Systems/1/EthernetInterfaces/NIC.1.1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/EthernetInterfaces/NIC.1.1
+      Id: NIC.1.1
+      Name: Ethernet Interface 1
+      FullDuplex: true
+      InterfaceEnabled: true
+      LinkStatus: LinkUp
+      MACAddress: "02:00:00:00:00:01"
+      SpeedMbps: 1000
+      UefiDevicePath: "Fixture/NIC1"
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/1/Processors:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/Processors/CPU1
+
+  /redfish/v1/Systems/1/Processors/CPU1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/Processors/CPU1
+      Id: CPU1
+      Name: Processor 1
+      InstructionSet: x86-64
+      Manufacturer: Fixture Silicon
+      MaxSpeedMHz: 2400
+      Model: Fixture CPU Model
+      ProcessorArchitecture: x86
+      ProcessorType: CPU
+      Socket: Proc 1
+      TotalCores: 32
+      TotalThreads: 64
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Chassis/1/Thermal:
+    body:
+      "@odata.id": /redfish/v1/Chassis/1/Thermal
+      Id: Thermal
+      Name: Thermal
+      Fans:
+        - MemberId: "0"
+          Name: Fan 1
+          Reading: 60
+          ReadingUnits: Percent
+          Status:
+            State: Enabled
+            Health: OK
+      Temperatures:
+        - MemberId: "0"
+          Name: CPU1 Temp
+          PhysicalContext: CPU
+          ReadingCelsius: 45
+          SensorNumber: 1
+          UpperThresholdCritical: 90
+          UpperThresholdFatal: 95
+          Status:
+            State: Enabled
+            Health: OK
+
+  /redfish/v1/Chassis/1/Power:
+    body:
+      "@odata.id": /redfish/v1/Chassis/1/Power
+      PowerSupplies:
+        - MemberId: "0"
+          Model: FIXTURE-PSU-800
+          Name: Power Supply 1
+          PowerCapacityWatts: 800
+          PowerSupplyType: AC
+          SerialNumber: SN-PSU-0001
+          SparePartNumber: PN-PSU-0001
+          LastPowerOutputWatts: 210
+          LineInputVoltage: 220
+          LineInputVoltageType: AC220V
+          Manufacturer: Fixture Power Inc
+          Status:
+            State: Enabled
+            Health: OK
+      PowerControl:
+        - MemberId: "0"
+          PowerCapacityWatts: 1600
+          PowerConsumedWatts: 420
+          PowerMetrics:
+            AverageConsumedWatts: 400

@@ -1,0 +1,29 @@
+# Same target, but the ServiceRoot advertises NO TelemetryService link at
+# all (T048) — proves optional-capability discovery treats this as absent,
+# not an error.
+token_uri: /redfish/v1/SessionService/Sessions
+login:
+  token: FIXTURE-HPE-NO-TELEMETRY-TOKEN
+  location: /redfish/v1/SessionService/Sessions/1
+logout:
+  status: 200
+
+routes:
+  /redfish/v1/:
+    body:
+      Id: RootService
+      Systems:
+        "@odata.id": /redfish/v1/Systems
+
+  /redfish/v1/Systems:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1
+
+  /redfish/v1/Systems/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1
+      Id: "1"
+      Name: Computer System
+      Manufacturer: HPE
+      Model: ProLiant DL380 Gen11

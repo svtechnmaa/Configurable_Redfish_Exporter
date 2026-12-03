@@ -1,0 +1,12 @@
+# Deliberately omits the `Auth` block, to exercise prometheus.py's explicit
+# "Auth not in metricsConfig" pre-loop failure branch (Query=0, no BMC
+# contact at all). No credentials of any kind belong in this file.
+Metrics:
+  - Name: PhysicalServer_State
+    Description: 'physical server state status'
+    Type: Gauge
+    Label: ["ServerAddress"]
+    Datapoint: Common
+    Result: State
+    StatusCode:
+      ENABLED: 0

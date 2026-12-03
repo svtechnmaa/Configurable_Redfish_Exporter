@@ -1,0 +1,15 @@
+{
+  "baseline_commit": "bd5544c6c5dafc6b356b892ee5ade1e02aff6051",
+  "note": "SHA-256 checksums only. No source content is copied here (frozen source stays in Git history at baseline_commit, retrieved read-only via `git show` when needed, e.g. T062's rollback fixture). `files` below is consumed verbatim by tests/contract/test_rollback_compat.py's FROZEN_FILES mapping — do not add entries here without a matching FROZEN_FILES destination, or that test breaks. tests/fixtures/legacy_reference_schemas/schemas/*.yml is a SEPARATE working copy of baseline_commit vendor-schema blobs (HPEProLiantGen9/Gen10/Gen11.yml, DellPowerEdgeR630/R650/R6515.yml, Common.yml), extracted the same way (`git show <baseline_commit>:<path>`) but tracked via `vendor_schema_checksums` below instead, for use as the 'legacy' side of tests/contract/test_v2_schema_compat*.py's equivalence tests. DellPowerEdgeR750.yml has NO entry there: at baseline_commit it was an empty placeholder blob (git hash e69de29bb2d1d6434b8b29ae775ad8c2e48c5391, i.e. zero bytes), so there is no genuine pre-migration v1 schema to freeze for that model; its v2 schema was authored directly with no v1 predecessor.",
+  "files": {
+    "src/redfish_collector/routers/prometheus.py": "df5c1dceefdb429866bcb962fdd769e01dce5d8b698cfabe90c22030c1f19153",
+    "src/redfish_collector/core/rawCollector.py": "1cd9a694c849189d9135150308e2e643b9dc943027c12f4a2480b5b3a6f45090",
+    "src/redfish_collector/core/dataReconstruction.py": "7eef0bbd8aaabd1be52c3e097de1a1a0d8303f3e870fd010d708fb169aedf393"
+  },
+  "vendor_schema_checksums": {
+    "src/redfish_collector/core/templates/schemas/HPEProLiantGen9.yml": "469836b689c1c5ad8953a2434084834eb419642545046f01f0a1c95fede22fa0",
+    "src/redfish_collector/core/templates/schemas/HPEProLiantGen10.yml": "daa338fa9d79d42298330381c42831207603817c8a220700e72e1d94d54739a1",
+    "src/redfish_collector/core/templates/schemas/DellPowerEdgeR630.yml": "0c1cc6e676e032bcb999ac95cdc7a336cf394202055fb5a966a9f0680176a8ef",
+    "src/redfish_collector/core/templates/schemas/DellPowerEdgeR6515.yml": "0c1cc6e676e032bcb999ac95cdc7a336cf394202055fb5a966a9f0680176a8ef"
+  }
+}
