@@ -217,3 +217,46 @@ async def test_attempt_cap_persists_truncation_without_changing_collection(monke
     response, _ = await scrape()
     assert 'PhysicalServer_Query{ServerAddress="192.0.2.55"} 1.0' in response.content.decode()
     assert json.loads(raw_file(tmp_path).read_text())["truncated"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_schema_resource_names_and_jsonpath(monkeypatch, tmp_path, legacy):
+    from jsonpath_ng.ext import parse
+    from redfish_collector.core.schema.loader import load_schema_file
+    from redfish_collector.core.targets import cycle_callbacks
+    installed = setup(monkeypatch, tmp_path, vendor="hpe_gen10")
+    if legacy:
+        original = cycle_callbacks.bootstrap_and_select
+        schema = load_schema_file(FIXTURES.parent / "legacy_reference_schemas" / "schemas" / "HPEProLiantGen10.yml")
+        async def select_legacy(*args, **kwargs):
+            context, body, _ = await original(*args, **kwargs)
+            return context, body, schema
+        monkeypatch.setattr(cycle_callbacks, "bootstrap_and_select", select_legacy)
+    await scrape()
+    data = json.loads(raw_file(tmp_path).read_text())
+    assert all("resource" in record for record in data["responses"])
+    assert any(record["resource"] is None for record in data["responses"])
+    for resource in ("Common", "MemoryDIMM", "Processor", "EthernetInterface", "ArrayController", "ArrayController.PhysicalDrive", "Thermal", "Power"):
+        matches = parse(f"$.responses[?(@.resource == '{resource}')].body").find(data)
+        assert matches, resource
+    assert parse("$.responses[?(@.resource == 'MemoryDIMM')].body.CapacityMiB").find(data)
+    memory = [r for r in data["responses"] if r["resource"] == "MemoryDIMM"]
+    assert any("Members" in r["body"] for r in memory)
+    assert any("CapacityMiB" in r["body"] for r in memory)
+    if not legacy:
+        for resource in ("Thermal.Fans", "Thermal.Temperatures", "Power.PowerSupplies"):
+            assert parse(f"$.responses[?(@.resource == '{resource}')].body").find(data)
+        common = next(r for r in data["responses"] if r["resource"] == "Common")
+        discovery = next(r for r in data["responses"] if r["resource"] is None and r["uri"] == common["uri"])
+        assert common["collected_at"] == discovery["collected_at"]
+        assert common["body"] == discovery["body"]
+    calls = installed.call_log.calls.copy()
+    enabled, _ = await scrape()
+    router._TARGET_REGISTRY = None
+    router._DEBUG_ARTIFACT_STORE.write_raw_data = False
+    installed.call_log.calls.clear()
+    await scrape("info")
+    disabled, _ = await scrape("info")
+    assert installed.call_log.calls == calls
+    assert enabled.content == disabled.content

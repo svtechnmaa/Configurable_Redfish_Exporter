@@ -1,4 +1,4 @@
-from .debug.raw_capture import active_capture
+from .debug.raw_capture import active_capture, resource_fetch
 import yaml
 import json
 import logging
@@ -272,13 +272,13 @@ def _module_byte_budget():
 async def fetch_all(
     urls: list, token, serverAddress, session, semaphore, *, dispatcher=None, cycle_id=None, priority="fast",
     deadline=None, byte_budget=None, timeout_seconds=None, batch_size=None,
-    max_redirects=None, follow_redirects=None,
+    max_redirects=None, follow_redirects=None, resource_path=None,
 ):
     # session + semaphore are owned by dataCollector and shared across the whole
     # scrape, so concurrency is globally bounded instead of per-call.
     try:
         tasks = [
-            fetch(url, token, session, serverAddress, semaphore,
+            resource_fetch(fetch, resource_path)(url, token, session, serverAddress, semaphore,
                   dispatcher=dispatcher, cycle_id=cycle_id, priority=priority, deadline=deadline,
                   byte_budget=byte_budget, timeout_seconds=timeout_seconds,
                   max_redirects=max_redirects, follow_redirects=follow_redirects)
@@ -305,7 +305,7 @@ async def fetch_all(
 async def rawDataCollector(
     serverAddress,schemaContent,keyDict: dict,token,logLevel,session,semaphore,
     *, dispatcher=None, cycle_id=None, priority="fast", deadline=None, byte_budget=None, timeout_seconds=None,
-    batch_size=None, max_redirects=None, follow_redirects=None,
+    batch_size=None, max_redirects=None, follow_redirects=None, resource_path=None,
 ):
     """`dispatcher`/`cycle_id`/`priority`/`deadline`/`byte_budget`/
     `timeout_seconds` (all keyword-only, default `None`/unset) are threaded
@@ -363,6 +363,7 @@ async def rawDataCollector(
                 dispatcher=dispatcher,cycle_id=cycle_id,priority=priority,deadline=deadline,
                 byte_budget=byte_budget,timeout_seconds=timeout_seconds,batch_size=batch_size,
                 max_redirects=max_redirects,follow_redirects=follow_redirects,
+                resource_path=resource_path,
             ))[0]
             # dataRaw =dataRaw[0]
             childURIList = jsonpathCollector(tempRaw,str(schemaContent['$jsonpath']))
@@ -378,6 +379,7 @@ async def rawDataCollector(
                 dispatcher=dispatcher,cycle_id=cycle_id,priority=priority,deadline=deadline,
                 byte_budget=byte_budget,timeout_seconds=timeout_seconds,batch_size=batch_size,
                 max_redirects=max_redirects,follow_redirects=follow_redirects,
+                resource_path=resource_path,
             )
             if dataRawList is None:
                 logging.error("[%s] Get data failed", serverAddress)
@@ -397,6 +399,7 @@ async def rawDataCollector(
                                 dispatcher=dispatcher,cycle_id=cycle_id,priority=priority,deadline=deadline,
                                 byte_budget=byte_budget,timeout_seconds=timeout_seconds,batch_size=batch_size,
                                 max_redirects=max_redirects,follow_redirects=follow_redirects,
+                                resource_path=f"{resource_path}.{key}" if resource_path is not None else None,
                             )
                             count+=1
                         except Exception as e:
@@ -419,6 +422,7 @@ async def rawDataCollector(
                 dispatcher=dispatcher,cycle_id=cycle_id,priority=priority,deadline=deadline,
                 byte_budget=byte_budget,timeout_seconds=timeout_seconds,batch_size=batch_size,
                 max_redirects=max_redirects,follow_redirects=follow_redirects,
+                resource_path=resource_path,
             )
             keyDict.update(getKeyDictFromURLPath(url, schemaContent))
             return dataRawList

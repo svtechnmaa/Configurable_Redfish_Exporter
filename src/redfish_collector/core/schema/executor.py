@@ -20,6 +20,7 @@ from typing import Any, Awaitable, Callable, Optional
 from jinja2 import Template
 
 from ..batching import DEFAULT_BATCH_SIZE
+from ..debug.raw_capture import active_capture, resource_fetch, response_source, reuse_response
 from .models import ComponentDef, FieldDef, ResourceDef, StrategyDef, VendorModelSchemaV2
 from .transforms import TransformError, apply_transforms, validate_type
 from .validation import compile_jsonpath
@@ -71,6 +72,7 @@ class ExecutedRecord:
     # into their `context` by `execute_children`) — never global, never
     # visible to siblings or to this same strategy's own URI resolution.
     captures: dict[str, Any] = field(default_factory=dict)
+    debug_source: Any = field(default=None, repr=False, compare=False)
 
 
 async def execute_resource(
@@ -81,6 +83,8 @@ async def execute_resource(
     resource_raw_by_name: dict[str, Any],
     telemetry_reducer: Optional[TelemetryReducerFunc] = None,
     parent_body: Any = None,
+    resource_path: Optional[str] = None,
+    parent_debug_source: Any = None,
     batch_size: int = DEFAULT_BATCH_SIZE,
     pagination_next_link_paths: tuple[str, ...] = _DEFAULT_PAGINATION_NEXT_LINK_PATHS,
     pagination_max_pages: int = _DEFAULT_PAGINATION_MAX_PAGES,
@@ -95,6 +99,8 @@ async def execute_resource(
     `pagination_next_link_paths`/`pagination_max_pages`/`max_members` are
     `Safety.Pagination`/`Safety.CollectionLimits` from the schema
     (`contracts/schema-format-contract.md` §1) — see `_resolve_members`."""
+    resource_path = resource_path or resource.name
+    fetch = resource_fetch(fetch, resource_path)
     last_error: Optional[str] = None
     for strategy in resource.strategies:
         try:
@@ -105,6 +111,7 @@ async def execute_resource(
                 resource_raw_by_name=resource_raw_by_name,
                 telemetry_reducer=telemetry_reducer,
                 parent_body=parent_body,
+                resource_path=resource_path, parent_debug_source=parent_debug_source,
                 batch_size=batch_size,
                 pagination_next_link_paths=pagination_next_link_paths,
                 pagination_max_pages=pagination_max_pages,
@@ -160,6 +167,8 @@ async def _execute_strategy(
     resource_raw_by_name: dict[str, Any],
     telemetry_reducer: Optional[TelemetryReducerFunc],
     parent_body: Any,
+    resource_path: Optional[str] = None,
+    parent_debug_source: Any = None,
     batch_size: int = DEFAULT_BATCH_SIZE,
     pagination_next_link_paths: tuple[str, ...] = _DEFAULT_PAGINATION_NEXT_LINK_PATHS,
     pagination_max_pages: int = _DEFAULT_PAGINATION_MAX_PAGES,
@@ -169,6 +178,7 @@ async def _execute_strategy(
         return await _execute_telemetry_reports(strategy, fetch=fetch, context=context, telemetry_reducer=telemetry_reducer)
 
     if strategy.kind == "inline-collection":
+        reuse_response(parent_debug_source, resource_path)
         if strategy.uri_from_parent_path is not None:
             root = _jsonpath_first(strategy.uri_from_parent_path, parent_body)
         else:
@@ -178,12 +188,13 @@ async def _execute_strategy(
         # has no such response of its own (its "root" is the parent's
         # already-fetched body), so only `MaxMembers` truncation applies.
         members_raw = _jsonpath_all(strategy.members, root)
-        return await _resolve_members(members_raw, fetch=fetch, capture=strategy.capture, batch_size=batch_size, max_members=max_members)
+        return await _resolve_members(members_raw, fetch=fetch, capture=strategy.capture, batch_size=batch_size, max_members=max_members, debug_source=parent_debug_source)
 
     uri = _resolve_uri(strategy, context=context, resource_raw_by_name=resource_raw_by_name, parent_body=parent_body)
     if uri is None:
         raise ExecutorError(f"strategy {strategy.id!r}: no URI resolved")
     root = await fetch(uri)
+    debug_source = response_source(root)
 
     if strategy.when_path is not None:
         value = _jsonpath_first(strategy.when_path, root)
@@ -192,14 +203,16 @@ async def _execute_strategy(
             return None  # skip this strategy, try the next
 
     if strategy.kind == "object":
-        return [ExecutedRecord(raw=root, captures=_evaluate_captures(strategy.capture, root))]
+        return [ExecutedRecord(raw=root, captures=_evaluate_captures(strategy.capture, root), debug_source=debug_source)]
 
-    # collection
+    # Inline members must retain the provenance of their own pagination page.
+    member_sources = {} if active_capture.get() is not None else None
     member_refs = await _collect_paginated_member_refs(
         strategy, root, fetch=fetch,
         next_link_paths=pagination_next_link_paths, max_pages=pagination_max_pages,
+        member_sources=member_sources,
     )
-    return await _resolve_members(member_refs, fetch=fetch, capture=strategy.capture, batch_size=batch_size, max_members=max_members)
+    return await _resolve_members(member_refs, fetch=fetch, capture=strategy.capture, batch_size=batch_size, max_members=max_members, debug_source=debug_source, member_sources=member_sources)
 
 
 def _first_pagination_link(root: Any, next_link_paths: tuple[str, ...]) -> Optional[str]:
@@ -212,6 +225,7 @@ def _first_pagination_link(root: Any, next_link_paths: tuple[str, ...]) -> Optio
 
 async def _collect_paginated_member_refs(
     strategy: StrategyDef, root: Any, *, fetch: FetchFunc, next_link_paths: tuple[str, ...], max_pages: int,
+    member_sources: Optional[dict] = None,
 ) -> list[Any]:
     """`Safety.Pagination` (`contracts/schema-format-contract.md` §1):
     follows `NextLinkPaths` (checked in declared order; the first that
@@ -225,6 +239,8 @@ async def _collect_paginated_member_refs(
     set) — the whole-scrape-preserving truncation instead applies to
     `MaxMembers`, a distinct bound (`_resolve_members`)."""
     member_refs = list(_jsonpath_all(strategy.members, root))
+    if member_sources is not None:
+        member_sources.update((id(member), response_source(root)) for member in member_refs)
     current_root = root
     pages_seen = 1
     while True:
@@ -237,7 +253,10 @@ async def _collect_paginated_member_refs(
             )
             raise ExecutorError(f"pagination exceeded MaxPages={max_pages}")
         current_root = await fetch(next_link)
-        member_refs.extend(_jsonpath_all(strategy.members, current_root))
+        page_members = _jsonpath_all(strategy.members, current_root)
+        if member_sources is not None:
+            member_sources.update((id(member), response_source(current_root)) for member in page_members)
+        member_refs.extend(page_members)
         pages_seen += 1
 
 
@@ -248,6 +267,8 @@ def _evaluate_captures(capture: dict[str, str], body: Any) -> dict[str, Any]:
 async def _resolve_members(
     member_refs: list[Any], *, fetch: FetchFunc, capture: Optional[dict[str, str]] = None,
     batch_size: int = DEFAULT_BATCH_SIZE, max_members: int = _DEFAULT_MAX_MEMBERS,
+    debug_source: Any = None,
+    member_sources: Optional[dict] = None,
 ) -> list[ExecutedRecord]:
     """Per contract §4: a member value may be a link (string, or a dict
     carrying only `@odata.id`) that must be fetched, or a fully-inlined
@@ -292,9 +313,9 @@ async def _resolve_members(
             member = member[_ODATA_ID]
         if isinstance(member, str):
             member_body = await fetch(member)
-            records.append(ExecutedRecord(raw=member_body, captures=_evaluate_captures(capture or {}, member_body)))
+            records.append(ExecutedRecord(raw=member_body, captures=_evaluate_captures(capture or {}, member_body), debug_source=response_source(member_body)))
         elif isinstance(member, dict):
-            records.append(ExecutedRecord(raw=member, captures=_evaluate_captures(capture or {}, member)))
+            records.append(ExecutedRecord(raw=member, captures=_evaluate_captures(capture or {}, member), debug_source=(member_sources.get(id(member)) if member_sources is not None else debug_source)))
     return records
 
 
@@ -314,6 +335,7 @@ async def _execute_telemetry_reports(
 async def execute_children(
     resource: ResourceDef, records: list[ExecutedRecord], *, fetch: FetchFunc, context: dict[str, Any],
     resource_raw_by_name: dict[str, Any], telemetry_reducer: Optional[TelemetryReducerFunc], max_depth: int, depth: int = 1,
+    resource_path: Optional[str] = None,
     batch_size: int = DEFAULT_BATCH_SIZE,
     pagination_next_link_paths: tuple[str, ...] = _DEFAULT_PAGINATION_NEXT_LINK_PATHS,
     pagination_max_pages: int = _DEFAULT_PAGINATION_MAX_PAGES,
@@ -330,6 +352,7 @@ async def execute_children(
     fixture baseline, caused by a subtle event-loop-scheduling interaction
     with `run_as_cycle_owned_request`'s ambient-task tracking and the
     legacy `rawDataCollector` keyDict-mutation ordering hazard)."""
+    resource_path = resource_path or resource.name
     if depth > max_depth:
         return
     child_defs: dict[str, ResourceDef] = {}
@@ -352,6 +375,8 @@ async def execute_children(
                     resource_raw_by_name=resource_raw_by_name,
                     telemetry_reducer=telemetry_reducer,
                     parent_body=parent_record.raw,
+                    resource_path=f"{resource_path}.{child_name}",
+                    parent_debug_source=parent_record.debug_source,
                     batch_size=batch_size,
                     pagination_next_link_paths=pagination_next_link_paths,
                     pagination_max_pages=pagination_max_pages,
@@ -364,6 +389,7 @@ async def execute_children(
                 child_resource, child_records, fetch=fetch, context=child_context,
                 resource_raw_by_name=resource_raw_by_name, telemetry_reducer=telemetry_reducer,
                 max_depth=max_depth, depth=depth + 1, batch_size=batch_size,
+                resource_path=f"{resource_path}.{child_name}",
                 pagination_next_link_paths=pagination_next_link_paths,
                 pagination_max_pages=pagination_max_pages,
                 max_members=max_members,
