@@ -403,6 +403,11 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
                     run_lane=make_run_lane(
                         profile, target, _COMMON_SCHEMA,
                         response_cache=target_registry.response_cache, target_registry=target_registry,
+                        raw_debug_store=(
+                            _get_debug_artifact_store(profile)
+                            if effective_loglevel == "debug" and _get_debug_artifact_store(profile).write_raw_data
+                            else None
+                        ),
                     ),
                     on_close=None,
                     refresh_admission=refresh_admission,

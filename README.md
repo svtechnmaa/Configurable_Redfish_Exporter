@@ -89,18 +89,14 @@ You need to have Prometheus Server or Victoria Metrics or else, change configura
       - targets: ["<exporter-ip>:9814"]
     ```
 
-If you want to scale out deployment for load balancing, you should have a `pvc` or `hostpath` that shared data with each pod, like this:
+Debug artifacts are optional local diagnostics, not shared collection state. Mount the configured root if artifacts must survive container replacement; use a separate directory per exporter process:
 
     ```
     volumeMounts:
     - mountPath: /opt/redfish_exporter/templates/configs
       name: exporter-config-volume
-    - mountPath: /tmp/redfish-data/NewData
+    - mountPath: /tmp/redfish-data
       name: redfish-data-volume
-      subPath: NewData
-    - mountPath: /tmp/redfish-data/RawData
-      name: redfish-data-volume
-      subPath: RawData
 
     ---
 
@@ -116,7 +112,7 @@ If you want to scale out deployment for load balancing, you should have a `pvc` 
           path: sample.yml
         name: redfish-exporter-configmap
     ```
-NOTE: Just mount NewData/RawData/sample. Don't mount inventory in redfish-data folder when scale out.
+The current exporter uses hashed target/config directories beneath this root, not legacy `RawData`/`NewData` directories. Storage accounting is process-local; do not share an artifact root between workers.
 
 #### Query metrics for testing
 You can use `curl` command to query server for testing data:
@@ -143,7 +139,12 @@ Other way you can connect to FastAPI doc WebUI:
 
 #### Debug a scrape
 Data collected from vendors uses different models, so the exporter converts it to the models defined in the schema.
-To inspect the converted (normalized) data for one target, enable debug artifacts and scrape with `loglevel=debug`.
+Two independent debug artifacts are available:
+
+- `RawData.json`: security-redacted original JSON GET responses before schema mapping, with resource URIs, timestamps, cycle ID and lane-attempt outcomes. OEM fields, nested arrays and `@odata` metadata are preserved except authentication material.
+- `NormalizedData.json`: the reconstructed canonical snapshot consumed by metric emission (the legacy `NewData` equivalent). It can combine usable Fast and Slow snapshots of different ages.
+
+Enable either or both flags and request `loglevel=debug`. Both flags default to `false`.
 
 1. Enable debug artifacts in the `Tuning` block of **every** config file in the config dir (e.g. `sample.yml`, `sample2.yml`, ...). They are disabled by default.
    `Tuning.Debug.*` keys are process-wide: one debug store serves all configs, so the exporter refuses to start if any of them differ between config files (`FATAL: profile validation failed at startup: Process-wide Tuning.Debug.WriteNormalizedData mismatch between profiles 'sample' and 'sample2'`). A key left out counts as its default, so a file without a `Debug` block conflicts with one that sets `WriteNormalizedData: true`.
@@ -154,6 +155,7 @@ To inspect the converted (normalized) data for one target, enable debug artifact
       Password: CHANGE_ME_PASSWORD
     Tuning:
       Debug:
+        WriteRawData: true               # original response bodies
         WriteNormalizedData: true        # must be a YAML boolean, not "true"
         # RootDirectory: /tmp/redfish-data   # default, must be an absolute path
         # MaxFileBytes: 5242880              # default 5 MiB per file
@@ -169,7 +171,8 @@ To inspect the converted (normalized) data for one target, enable debug artifact
 2. Scrape the target with `loglevel=debug`:
 
     ```bash
-    curl -s 'http://<exporter-ip>:9814/metrics?serverAddress=<server-ip>&config=sample&loglevel=debug'
+    # Replace the example BMC IP with your target; exporter runs locally here.
+    curl -sS 'http://127.0.0.1:9814/metrics?serverAddress=192.0.2.10&config=sample&loglevel=debug'
 
     # or, letting curl encode the parameters:
     curl -s -G 'http://<exporter-ip>:9814/metrics' \
@@ -178,20 +181,28 @@ To inspect the converted (normalized) data for one target, enable debug artifact
       --data-urlencode 'loglevel=debug'
     ```
 
-3. Read the artifact. It is written to `<RootDirectory>/<sha256 of "<server-ip>\0<config>">/NormalizedData.json`. The directory name is a hash, never the raw IP:
+3. Read the artifacts. Both use the same directory; normalized output is written to `<RootDirectory>/<sha256 of "<server-ip>\0<config>">/NormalizedData.json`. The directory name is a hash, never the raw IP:
 
     ```bash
     docker exec exporter /bin/sh -c 'ls /tmp/redfish-data/*/NormalizedData.json'
 
     # compute the directory name for one target/config pair
     DIR=$(printf '%s\0%s' '<server-ip>' 'sample' | sha256sum | cut -d' ' -f1)
+    docker exec exporter /bin/sh -c "cat /tmp/redfish-data/$DIR/RawData.json"
     docker exec exporter /bin/sh -c "cat /tmp/redfish-data/$DIR/NormalizedData.json"
     ```
 
 Notes:
 - `loglevel` applies only to that request. It does **not** change the exporter's log verbosity. Logging is configured once at startup from `redfish_collector/logging/logging.yml`. To see `DEBUG` log lines, change the level there and restart.
-- Without `WriteNormalizedData: true`, `loglevel=debug` writes nothing. Without `loglevel=debug`, scrapes write nothing even when debug artifacts are enabled.
-- A failure to write the debug artifact is logged and never fails the scrape. The warning carries `event=debug_artifact_write_failed`, `errno` (e.g. `EACCES`) and `stage`, which tells you which directory is unwritable without logging the path:
+- Each flag independently enables its artifact. A request without `loglevel=debug` cannot start raw capture; an already opted-in cycle continues even if a normal scrape joins it.
+- Raw capture starts only when a debug request creates a refresh cycle. It observes existing GETs in both schema pipelines, including bootstrap, without additional requests or forced refreshes. A debug request joining a cycle started without debug does not enable capture retroactively.
+- Each lane attempt atomically rewrites `RawData.json` with the responses observed so far in that cycle. Slow may finish after the HTTP response; Fast-only/Slow-only refreshes contain only that cycle's traffic. Repeated URI requests remain separate entries. `attempts` records lane, attempt ID, status, failed request count and timestamps. A published lane can still have optional resource failures.
+- No raw response cache is kept. Whole-response cache hits and requests using cached lane snapshots leave the raw file unchanged. The file can therefore describe an older cycle: check `cycle_id`, `started_at`, `updated_at` and each response's `collected_at`. Expired snapshots trigger only the existing normal refresh policy.
+- `scope: observed_get_responses_only`, `contains_cached_responses: false` and `complete_target_snapshot: false` make the scope explicit. This is never a full BMC inventory or a claim that raw and normalized files cover identical generations. Failed/cancelled attempts can retain partial observations. `truncated` and `capture_errors` report capture limits/errors; `excluded_auth_responses` counts excluded session payloads.
+- Capture memory is bounded by the configured file budget plus temporary processing of one already size-limited response. Oversized collections retain a bounded prefix marked `truncated`; the store enforces the exact final file size and total-byte limit. Writes that fail leave the previous artifact intact unless ordinary eviction has removed it. At least two file slots and sufficient total bytes are needed to retain both artifacts.
+- Login/logout bodies and response headers are never captured. Authentication keys are recursively redacted, as are the active token, URL userinfo/query values and session resource identifiers. Session resource bodies are excluded. Files use mode `0600`; restrict access to the artifact volume, since hardware inventory and other non-authentication OEM data remain visible.
+- Retention cleanup runs on subsequent artifact writes, not on a timer. Existing store accounting is process-local and does not scan files from previous runs; manage old files operationally and keep roots separate between workers.
+- A failure to write the debug artifact is logged and never fails the scrape. Raw warnings identify `artifact=RawData.json`. The warning carries `event=debug_artifact_write_failed`, `errno` (e.g. `EACCES`) and `stage`, which tells you which directory is unwritable without logging the path:
   - `root_directory_path`: a component of `RootDirectory` itself is missing or unwritable.
   - `root_directory`: `RootDirectory` refused to create the hashed target directory.
   - `target_directory`: the hashed target directory exists but cannot be opened or written (e.g. left behind by another UID, or a shared volume with different ownership).

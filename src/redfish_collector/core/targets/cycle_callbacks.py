@@ -6,12 +6,14 @@ and lane-state publication for one `(serverAddress, config)` target.
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
 
 from ..config.profile import DeploymentProfile
+from ..debug.raw_capture import RawCapture, RawAttempt, active_capture
 from ..lanes.fast import FastLaneError, run_fast_lane
 from ..lanes.slow import SlowLaneError, run_slow_lane
 from ..rawCollector import fetch as raw_fetch
@@ -119,7 +121,7 @@ def make_login(profile: DeploymentProfile, common_schema: CommonSchemaV2) -> Cal
 
 def make_run_lane(
     profile: DeploymentProfile, target: Target, common_schema: CommonSchemaV2,
-    response_cache: Any = None, target_registry: Any = None,
+    response_cache: Any = None, target_registry: Any = None, raw_debug_store: Any = None,
 ) -> Callable[[TargetRefreshContext, Lane], Any]:
     # Capture only the immutable, non-secret `Tuning` sub-object — never the
     # complete `DeploymentProfile` (which also carries `profile.auth`,
@@ -347,7 +349,41 @@ def make_run_lane(
             if slow_resources is not None and len(slow_resources) == 0:
                 target.slow_disabled = True
 
-    return run_lane
+    if raw_debug_store is None:
+        return run_lane
+
+    capture = None
+
+    async def run_with_capture(context: TargetRefreshContext, lane: Lane) -> None:
+        nonlocal capture
+        if capture is None:
+            capture = RawCapture(raw_debug_store, target.key, context.cycle_id)
+        metadata = {"id": len(capture.attempts) + 1, "lane": lane.value.lower(),
+                    "status": "running", "failed_requests": 0, "started_at": time.time()}
+        was_truncated = capture.truncated
+        if not capture.add_attempt(metadata):
+            if not was_truncated and target.active_cycle is context:
+                capture.write()
+            return await run_lane(context, lane)
+        observer = RawAttempt(capture, context, target, metadata)
+        context_token = active_capture.set(observer)
+        old_generation = (target.fast if lane == Lane.FAST else target.slow).generation
+        try:
+            await run_lane(context, lane)
+            state = target.fast if lane == Lane.FAST else target.slow
+            metadata["status"] = "published" if state.generation > old_generation else "not_published"
+        except BaseException:
+            metadata["status"] = "failed_or_cancelled"
+            raise
+        finally:
+            observer.closed = True
+            active_capture.reset(context_token)
+            metadata["finished_at"] = time.time()
+            # Never overwrite a newer cycle's artifact with a late completion.
+            if target.active_cycle is context:
+                capture.write()
+
+    return run_with_capture
 
 
 def _publish(target: Target, lane: Lane, new_state: Any) -> None:
