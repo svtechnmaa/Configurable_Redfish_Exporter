@@ -1,3 +1,4 @@
+from .debug.raw_capture import active_capture
 import yaml
 import json
 import logging
@@ -122,38 +123,49 @@ async def fetch(url, token, session, serverAddress, semaphore: asyncio.Semaphore
     from .security.containment import canonicalize_address
 
     async with semaphore:
-        return await bounded_fetch(
-            session, url,
-            canonical_host=canonicalize_address(serverAddress),
-            dispatcher=dispatcher, priority=priority, cycle_id=cycle_id,
-            # Never default to the URL: two concurrent fetches of the same
-            # URL within one cycle would otherwise collide on one dispatcher
-            # admission-tracking key (see cycle_callbacks.py's `fetch()`,
-            # the actual caller, which always passes its own unique ID).
-            request_id=request_id or str(uuid.uuid4()),
-            # `research.md` Group 2 (item 1): the ONE shared, process-wide
-            # budget (`Tuning.IO.MaxInFlightResponseBytes`), threaded down
-            # from `cycle_callbacks.py`'s `context.io_byte_budget` (v2 GET)
-            # or `schema/legacy.py`'s `collect_legacy_lane` (permanent v1
-            # bridge) — `_module_byte_budget()` below remains only as a
-            # back-compat fallback for a caller that genuinely supplies
-            # none, never a second production budget.
-            byte_budget=byte_budget if byte_budget is not None else _module_byte_budget(),
-            max_response_bytes=max_response_bytes or 10485760,
-            max_attempts=max_attempts or 5,
-            # `research.md` Group 2 (item 3): the configured
-            # `Tuning.Request.TimeoutSeconds` — never a hard-coded 30s.
-            timeout_seconds=timeout_seconds if timeout_seconds is not None else 30,
-            backoff_base_seconds=backoff_base_seconds or 0.5,
-            backoff_cap_seconds=backoff_cap_seconds or 30,
-            deadline=deadline if deadline is not None else (time.monotonic() + 30),
-            headers={'X-Auth-Token': token} if token else None,
-            # `Safety.FollowRedirects` from the schema — never silently
-            # fall back to this function's own default of "enabled, 3 hops"
-            # for a caller that supplies an explicit configured value.
-            max_redirects=max_redirects if max_redirects is not None else 3,
-            follow_redirects=follow_redirects if follow_redirects is not None else True,
-        )
+        try:
+            result = await bounded_fetch(
+                session, url,
+                canonical_host=canonicalize_address(serverAddress),
+                dispatcher=dispatcher, priority=priority, cycle_id=cycle_id,
+                # Never default to the URL: two concurrent fetches of the same
+                # URL within one cycle would otherwise collide on one dispatcher
+                # admission-tracking key (see cycle_callbacks.py's `fetch()`,
+                # the actual caller, which always passes its own unique ID).
+                request_id=request_id or str(uuid.uuid4()),
+                # `research.md` Group 2 (item 1): the ONE shared, process-wide
+                # budget (`Tuning.IO.MaxInFlightResponseBytes`), threaded down
+                # from `cycle_callbacks.py`'s `context.io_byte_budget` (v2 GET)
+                # or `schema/legacy.py`'s `collect_legacy_lane` (permanent v1
+                # bridge) — `_module_byte_budget()` below remains only as a
+                # back-compat fallback for a caller that genuinely supplies
+                # none, never a second production budget.
+                byte_budget=byte_budget if byte_budget is not None else _module_byte_budget(),
+                max_response_bytes=max_response_bytes or 10485760,
+                max_attempts=max_attempts or 5,
+                # `research.md` Group 2 (item 3): the configured
+                # `Tuning.Request.TimeoutSeconds` — never a hard-coded 30s.
+                timeout_seconds=timeout_seconds if timeout_seconds is not None else 30,
+                backoff_base_seconds=backoff_base_seconds or 0.5,
+                backoff_cap_seconds=backoff_cap_seconds or 30,
+                deadline=deadline if deadline is not None else (time.monotonic() + 30),
+                headers={'X-Auth-Token': token} if token else None,
+                # `Safety.FollowRedirects` from the schema — never silently
+                # fall back to this function's own default of "enabled, 3 hops"
+                # for a caller that supplies an explicit configured value.
+                max_redirects=max_redirects if max_redirects is not None else 3,
+                follow_redirects=follow_redirects if follow_redirects is not None else True,
+            )
+        except BaseException:
+            observer = active_capture.get()
+            if observer is not None and not observer.closed:
+                observer.metadata["failed_requests"] += 1
+            raise
+        observer = active_capture.get()
+        if observer is not None:
+            observer.observe(url, result, token, canonicalize_address(serverAddress), cycle_id)
+        return result
+
 
 
 # `research.md` Group 2 (item 6) / round-of-repair: this legacy debug-only

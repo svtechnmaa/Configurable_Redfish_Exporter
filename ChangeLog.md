@@ -1,3 +1,10 @@
+## Raw response debug artifacts
+
+- Implement `Tuning.Debug.WriteRawData` for debug-started refresh cycles across legacy and v2 schemas, reusing collected GETs without extra Redfish requests.
+- Write bounded, redacted `RawData.json` beside independently enabled `NormalizedData.json`, with cycle/lane provenance, timestamps and explicit partial/truncated capture semantics. Cache hits leave raw artifacts unchanged.
+- Preserve scrape availability on capture/write failures and reject individual artifacts exceeding the total storage limit.
+- Replace obsolete `RawData`/`NewData` directory guidance with hashed target/config paths and document retrieval, redaction and lifecycle limitations.
+
 # ChangeLogs
 
 ## Version: 1.0 

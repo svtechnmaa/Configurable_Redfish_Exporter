@@ -110,6 +110,9 @@ class DebugArtifactStore:
         if len(encoded) > self.max_file_bytes:
             raise DebugArtifactError(f"artifact for {filename!r} exceeds MaxFileBytes ({len(encoded)} > {self.max_file_bytes})")
 
+        if len(encoded) > self.max_total_bytes:
+            raise DebugArtifactError("artifact exceeds MaxTotalBytes")
+
         existing_files_for_target = [k for k in self._files if k.startswith(str(target_dir) + os.sep)]
         if final_path not in [Path(p) for p in existing_files_for_target] and len(existing_files_for_target) >= self.max_files_per_target:
             self._evict_oldest_for_target(target_dir)
