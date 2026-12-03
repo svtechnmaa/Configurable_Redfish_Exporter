@@ -1,0 +1,154 @@
+{# Generation-qualified single-instance exporter shard template
+   (`contracts/shard-partitioner-contract.md`, plan.md "Kubernetes /
+   Multi-Replica Operating Model"). Each rendered instance IS one shard —
+   `replicas: 1` internally, never scaled as an ordinary multi-replica
+   Deployment. Render once per shard index with a templating tool of your
+   choice (Jinja2, `envsubst`, Helm, etc.); variables:
+     generation      e.g. "g2"
+     shard_index     integer, 0-based
+     namespace       e.g. "exporter"
+     image           full image reference
+     profile_secret  name of the externally-created complete-profile Secret
+     pull_secret     name of the externally-created registry Secret
+     prometheus_namespace_label / prometheus_pod_label
+#}
+---
+kind: NetworkPolicy
+apiVersion: networking.k8s.io/v1
+metadata:
+  namespace: {{ namespace }}
+  name: redfish-exporter-{{ generation }}-shard-{{ shard_index }}-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: redfish-exporter-{{ generation }}-shard-{{ shard_index }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: {{ prometheus_namespace_label }}
+          podSelector:
+            matchLabels:
+              app: {{ prometheus_pod_label }}
+      ports:
+        - protocol: TCP
+          port: 9814
+  egress:
+    # Any literal IPv4/IPv6 BMC target is permitted (no CIDR allow-list —
+    # the exporter's own containment layer, not network policy, enforces
+    # same-target discipline per request) but only on TCP/443: this exporter
+    # never needs any other egress port or protocol.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+        - ipBlock:
+            cidr: ::/0
+      ports:
+        - protocol: TCP
+          port: 443
+
+---
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  namespace: {{ namespace }}
+  name: redfish-exporter-{{ generation }}-shard-{{ shard_index }}
+  labels:
+    name: redfish-exporter-{{ generation }}-shard-{{ shard_index }}
+    app: redfish-exporter-{{ generation }}-shard-{{ shard_index }}
+    generation: {{ generation }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redfish-exporter-{{ generation }}-shard-{{ shard_index }}
+  template:
+    metadata:
+      labels:
+        app: redfish-exporter-{{ generation }}-shard-{{ shard_index }}
+    spec:
+      # fsGroup must match the image's fixed non-root GID (Dockerfile
+      # `addgroup -g 10001`) so the container can read the group-readable
+      # (0440) Secret-mounted profile below without running as root.
+      securityContext:
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      imagePullSecrets:
+      - name: {{ pull_secret }}
+      containers:
+      - image: {{ image }}
+        name: physical-exporter
+        imagePullPolicy: Always
+        args: ["--workers", "1"]
+        ports:
+        - containerPort: 9814
+          protocol: TCP
+          name: red-ex-port
+        # Hardened container security context (Trivy KSV-0014/KSV-0118),
+        # identical to the single-instance deployment.yml. UID/GID 10001 is
+        # the image's actual fixed non-root user (Dockerfile `USER
+        # 10001:10001`), not an arbitrary value.
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          runAsGroup: 10001
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+              - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi
+        readinessProbe:
+          tcpSocket:
+            port: 9814
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        livenessProbe:
+          tcpSocket:
+            port: 9814
+          initialDelaySeconds: 15
+          periodSeconds: 20
+        volumeMounts:
+        - name: redfish-profile
+          mountPath: "/opt/redfish_exporter/templates/configs"
+          readOnly: true
+        # Writable scratch space for app/access logs and opt-in debug
+        # artifacts (all under /tmp) now that the root filesystem is
+        # read-only.
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: redfish-profile
+        secret:
+          secretName: {{ profile_secret }}
+          defaultMode: 0440
+      - name: tmp
+        emptyDir: {}
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: {{ namespace }}
+  name: redfish-exporter-{{ generation }}-shard-{{ shard_index }}
+  labels:
+    name: redfish-exporter-{{ generation }}-shard-{{ shard_index }}
+spec:
+  selector:
+    app: redfish-exporter-{{ generation }}-shard-{{ shard_index }}
+  ports:
+    - name: red-ex-port
+      protocol: TCP
+      port: 9814
+      targetPort: 9814
+  type: ClusterIP
