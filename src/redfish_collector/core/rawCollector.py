@@ -156,7 +156,10 @@ async def fetch(url, token, session, serverAddress, semaphore: asyncio.Semaphore
                 max_redirects=max_redirects if max_redirects is not None else 3,
                 follow_redirects=follow_redirects if follow_redirects is not None else True,
             )
-        except BaseException:
+        except asyncio.CancelledError:
+            # Lane preemption/cycle shutdown is not a failed Redfish request.
+            raise
+        except Exception:
             observer = active_capture.get()
             if observer is not None and not observer.closed:
                 observer.metadata["failed_requests"] += 1
