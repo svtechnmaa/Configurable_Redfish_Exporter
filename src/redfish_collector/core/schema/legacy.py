@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from ..batching import DEFAULT_BATCH_SIZE, bounded_gather
+from ..debug.raw_capture import active_capture
 from ..rawCollector import getKeyDictFromURLPath, rawDataCollector
 from ..dataReconstruction import dataReconstructor
 from .selection import select_v1_model_schema
@@ -97,6 +98,7 @@ async def collect_legacy_lane(
             dispatcher=dispatcher, cycle_id=cycle_id, priority=lane, deadline=deadline,
             byte_budget=byte_budget, timeout_seconds=timeout_seconds, batch_size=batch_size,
             max_redirects=max_redirects, follow_redirects=follow_redirects,
+            resource_path=name if active_capture.get() is not None else None,
         )
         for name in names
     ]

@@ -13,6 +13,7 @@ import logging
 from typing import Any, Optional
 
 from ..batching import DEFAULT_BATCH_SIZE
+from ..debug.raw_capture import response_source, reuse_response
 from .bootstrap import discover_bootstrap
 from .executor import ExecutedRecord, ExecutorError, FetchFunc, TelemetryReducerFunc, execute_children, execute_resource, extract_component
 from .legacy import collect_legacy_lane, derive_serverid_from_system_uri, select_legacy_vendor_schema
@@ -229,6 +230,7 @@ def _reuse_once_fetch(fetch: FetchFunc, system_uri: Optional[str], system_obj: A
         nonlocal consumed
         if not consumed and system_uri is not None and url == system_uri:
             consumed = True
+            reuse_response(response_source(system_obj))
             return system_obj
         return await fetch(url)
 

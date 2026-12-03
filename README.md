@@ -192,6 +192,45 @@ Enable either or both flags and request `loglevel=debug`. Both flags default to 
     docker exec exporter /bin/sh -c "cat /tmp/redfish-data/$DIR/NormalizedData.json"
     ```
 
+Each entry in `RawData.json.responses` includes `resource`, derived from the
+selected schema's execution context (v2 `Resources`/`Children`, or legacy
+`Metadata` component names). Nested paths use dots, for example:
+
+```json
+{
+  "resource": "ArrayController.PhysicalDrive",
+  "uri": "/redfish/v1/Systems/1/Storage/1/Drives/1",
+  "collected_at": 1796292702.6740882,
+  "attempt": 2,
+  "lane": "slow",
+  "body": {"Id": "1", "CapacityBytes": 1000000000}
+}
+```
+
+Paste the whole artifact into a JSONPath evaluator (these expressions are
+also supported by the exporter's `jsonpath-ng` engine):
+
+```text
+$.responses[?(@.resource == 'Common')].body
+$.responses[?(@.resource == 'MemoryDIMM')].body
+$.responses[?(@.resource == 'MemoryDIMM')].body.CapacityMiB
+$.responses[?(@.resource == 'ArrayController.PhysicalDrive')].body
+$.responses[?(@.resource == 'Thermal')].body
+```
+
+Collection endpoints, pagination pages, members and fallback-strategy responses
+carry the resource that requested them. Bootstrap/discovery observations use
+`resource: null`. Names come from the selected schema, not URI patterns; a name
+only appears if that schema executes it.
+
+When an existing response is used by another resource (bootstrap System reuse
+or inline children), an additional attributed entry preserves the original
+`uri`, `body`, `collected_at`, `attempt` and `lane`. No new HTTP request occurs.
+Inline children retain the **full original response**, not an extracted child
+object: for example, select `.body.Fans[*]` after filtering `Thermal.Fans`.
+Consequently, response-entry counts are not HTTP-request counts. These entries
+share the existing file-size budget and may be omitted when capture is truncated.
+
 Notes:
 - `loglevel` applies only to that request. It does **not** change the exporter's log verbosity. Logging is configured once at startup from `redfish_collector/logging/logging.yml`. To see `DEBUG` log lines, change the level there and restart.
 - Each flag independently enables its artifact. A request without `loglevel=debug` cannot start raw capture; an already opted-in cycle continues even if a normal scrape joins it.

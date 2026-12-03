@@ -1,3 +1,9 @@
+## Raw response resource identification
+
+- Add schema-defined `resource` names to raw response entries, including nested paths, with `null` for bootstrap/discovery.
+- Attribute collection pages, members, fallback strategies and reused responses in both schema pipelines without extra HTTP requests. Reused entries preserve the original full body and collection metadata.
+- Document and test JSONPath resource filters; retain existing redaction, capture limits, caching and metric output.
+
 ## Raw response debug artifacts
 
 - Implement `Tuning.Debug.WriteRawData` for debug-started refresh cycles across legacy and v2 schemas, reusing collected GETs without extra Redfish requests.

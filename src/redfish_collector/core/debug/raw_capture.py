@@ -21,6 +21,45 @@ from ..security.redaction import REDACTED, redact_text
 logger = logging.getLogger(__name__)
 active_capture: ContextVar[Any] = ContextVar("redfish_raw_capture", default=None)
 
+_resource: ContextVar[str | None] = ContextVar("redfish_raw_resource", default=None)
+
+
+def resource_fetch(fetch, resource):
+    """Scope attribution across inherited fetch tasks; no wrapper when disabled."""
+    if active_capture.get() is None:
+        return fetch
+
+    async def wrapped(*args, **kwargs):
+        token = _resource.set(resource)
+        try:
+            return await fetch(*args, **kwargs)
+        finally:
+            _resource.reset(token)
+    return wrapped
+
+
+def response_source(payload):
+    observer = active_capture.get()
+    return observer.capture.sources.get(id(payload)) if observer is not None else None
+
+
+def reuse_response(source, resource=None):
+    """Attribute an already observed full response, preserving its provenance."""
+    observer = active_capture.get()
+    if observer is None or source is None or observer.closed or not observer.context.is_live():
+        return
+    if observer.target.active_cycle is not observer.context or observer.capture.truncated:
+        return
+    try:
+        name = _resource.get() if resource is None else resource
+        record = {**source, "resource": _redact(name, observer.context.token)}
+        if record["resource"] != source["resource"]:
+            observer.capture.add_response(record)
+    except Exception as exc:
+        observer.capture.capture_errors += 1
+        observer.capture.truncated = True
+        observer.capture.warn(exc)
+
 
 def _safe_url(value: str) -> str:
     parts = urlsplit(value)
@@ -68,6 +107,10 @@ class RawCapture:
     attempts: list = field(default_factory=list)
     _response_sizes: list[int] = field(default_factory=list, init=False)
     _response_bytes: int = field(default=0, init=False)
+    # Only fetched object identities, never unredacted payload references. Each
+    # fetch replaces its entry before lookup; inline objects inherit provenance
+    # explicitly rather than looking up their potentially recycled identities.
+    sources: dict[int, dict] = field(default_factory=dict, init=False)
     truncated: bool = False
     capture_errors: int = 0
     excluded_auth_responses: int = 0
@@ -179,6 +222,7 @@ class RawAttempt:
                 or server != self.capture.target_key[0]):
             return
         capture = self.capture
+        capture.sources.pop(id(payload), None)
         if capture.truncated:
             return
         try:
@@ -190,11 +234,14 @@ class RawAttempt:
                 capture.excluded_auth_responses += 1
                 return
             record = {
+                "resource": _redact(_resource.get(), token),
                 "uri": _redact(url, token), "collected_at": time.time(),
                 "attempt": self.metadata["id"], "lane": self.metadata["lane"],
                 "body": _redact(payload, token),
             }
             capture.add_response(record)
+            if not capture.truncated:
+                capture.sources[id(payload)] = record
         except Exception as exc:
             capture.capture_errors += 1
             capture.truncated = True
