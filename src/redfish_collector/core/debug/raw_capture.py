@@ -26,7 +26,7 @@ def _safe_url(value: str) -> str:
     parts = urlsplit(value)
     # Session identifiers may be embedded in resource paths, not just values.
     path = re.sub(r"(?i)(/Sessions/)[^/#?]+", lambda m: m[1] + REDACTED, parts.path)
-    return urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], path, "", parts.fragment))
+    return urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], path, "", ""))
 
 
 def _redact(value: Any, token: str | None) -> Any:
@@ -46,11 +46,11 @@ def _redact(value: Any, token: str | None) -> Any:
         return [_redact(item, token) for item in value]
     if isinstance(value, str):
         value = value.replace(token, REDACTED) if token else value
-        # Resource links can carry authentication material in query/userinfo.
-        if value.startswith(("/", "http://", "https://")):
+        # Resource links can carry authentication material in userinfo, queries or fragments.
+        if value.lower().startswith(("/", "http://", "https://")):
             value = _safe_url(value)
         else:
-            value = re.sub(r'https?://[^\s"<>]+', lambda m: _safe_url(m[0]), value)
+            value = re.sub(r'https?://[^\s"<>]+', lambda m: _safe_url(m[0]), value, flags=re.IGNORECASE)
         value = re.sub(r'(?i)(?:Basic|Bearer)\s+[^\s"<>]+' , REDACTED, value)
         value = re.sub(r"-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----",
                        REDACTED, value, flags=re.DOTALL)
