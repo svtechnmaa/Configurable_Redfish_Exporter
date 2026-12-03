@@ -85,6 +85,22 @@ class TestPerTargetFileCountEviction:
 
 
 class TestTotalByteBound:
+    @pytest.mark.parametrize("replacement_length", [10, 20, 30, 50])
+    @pytest.mark.parametrize("destination_oldest", [False, True])
+    def test_overwrite_budget_counts_only_replacement_growth(
+        self, tmp_path: Path, replacement_length: int, destination_oldest: bool,
+    ) -> None:
+        store = _store(tmp_path, max_total_bytes=70, max_file_bytes=70)
+        other = store.write("192.0.2.10", "sample", "NormalizedData.json", {"a": "x" * 20}, now=1000)
+        raw = store.write("192.0.2.20", "sample", "RawData.json", {"a": "x" * 20},
+                          now=999 if destination_oldest else 1001)
+        replacement = {"a": "y" * replacement_length}
+        store.write("192.0.2.20", "sample", "RawData.json", replacement, now=1002)
+        assert json.loads(raw.read_text()) == replacement
+        assert other.exists() == (replacement_length <= 30)
+        assert store._total_bytes == sum(p.stat().st_size for p in tmp_path.glob("*/*.json"))
+        assert store._total_bytes <= 70
+
     def test_oldest_evicted_globally_when_max_total_bytes_exceeded(self, tmp_path: Path) -> None:
         store = _store(tmp_path, max_total_bytes=50, max_file_bytes=100, max_files_per_target=100)
         store.write("192.0.2.10", "sample", "f1.json", {"a": "x" * 20}, now=1000)

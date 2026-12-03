@@ -117,7 +117,12 @@ class DebugArtifactStore:
         if final_path not in [Path(p) for p in existing_files_for_target] and len(existing_files_for_target) >= self.max_files_per_target:
             self._evict_oldest_for_target(target_dir)
 
-        while self._total_bytes + len(encoded) > self.max_total_bytes and self._files:
+        key = str(final_path)
+        # An overwrite replaces existing bytes rather than adding another file.
+        # Re-read the credit after each eviction: the old destination may itself
+        # have been evicted, in which case its bytes are already subtracted.
+        while (self._total_bytes - self._files.get(key, (0, 0))[1] + len(encoded)
+               > self.max_total_bytes and self._files):
             self._evict_oldest_global()
 
         root_fd = self._open_root_dir_fd(root)
@@ -146,7 +151,6 @@ class DebugArtifactStore:
         finally:
             os.close(root_fd)
 
-        key = str(final_path)
         old_size = self._files.get(key, (0, 0))[1]
         self._total_bytes += len(encoded) - old_size
         self._files[key] = (current_time, len(encoded))
