@@ -41,6 +41,7 @@ class LaneState:
     generation: int = 0
     last_success_at: Optional[float] = None
     last_error: Optional[str] = None
+    last_failure_at: Optional[float] = None
     deadline_seconds: float = 15.0
     ttl_seconds: float = 30.0
 
@@ -57,8 +58,14 @@ class LaneState:
         existing TTL is shorter than the configured refresh interval.
         """
         current = time.time() if now is None else now
-        return (not self.is_usable(now=current)
-                or current - self.last_success_at >= interval_seconds)
+        if not self.is_usable(now=current):
+            return True
+        # Retry failed refresh-ahead work no more often than its normal
+        # interval while we can still serve the previous snapshot. Neither
+        # this delay nor failed() extends that snapshot's expiration.
+        if self.last_failure_at is not None and current - self.last_failure_at < interval_seconds:
+            return False
+        return current - self.last_success_at >= interval_seconds
 
     def published(self, snapshot: dict[str, Any], *, now: Optional[float] = None) -> "LaneState":
         """Returns a NEW `LaneState` — publication is always reference
@@ -73,16 +80,17 @@ class LaneState:
             ttl_seconds=self.ttl_seconds,
         )
 
-    def failed(self, error_summary: str) -> "LaneState":
+    def failed(self, error_summary: str, *, now: Optional[float] = None) -> "LaneState":
         """A failed refresh leaves the snapshot/generation untouched (no
-        stale-on-error *change*, resolved decision #4/#5) — only records the
-        redacted error for observability."""
+        stale-on-error *change*, resolved decision #4/#5). Record the failure
+        time for refresh-ahead retry eligibility, not snapshot freshness."""
         return LaneState(
             snapshot=self.snapshot,
             serialized_size=self.serialized_size,
             generation=self.generation,
             last_success_at=self.last_success_at,
             last_error=error_summary,
+            last_failure_at=time.time() if now is None else now,
             deadline_seconds=self.deadline_seconds,
             ttl_seconds=self.ttl_seconds,
         )

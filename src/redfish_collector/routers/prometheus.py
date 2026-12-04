@@ -365,7 +365,13 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
             cached = None
         else:
             existing.touch()
-            if existing.slow_disabled or not existing.slow.is_refresh_due(profile.tuning.slow.refresh_interval_seconds):
+            cycle = existing.active_cycle
+            slow_future = cycle.lane_futures.get(Lane.SLOW) if cycle is not None else None
+            if (existing.slow_disabled
+                    or not existing.slow.is_refresh_due(profile.tuning.slow.refresh_interval_seconds)
+                    or (slow_future is not None and not slow_future.done())):
+                # Queued/running Slow work already owns this refresh. A
+                # valid cache hit need not re-enter admission or attachment.
                 return PlainTextResponse(cached)
             # A valid response must not suppress a due Slow refresh. Fall
             # through to the existing cycle/attachment path; keep serving

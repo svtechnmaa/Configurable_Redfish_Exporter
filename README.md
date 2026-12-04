@@ -268,7 +268,11 @@ to 600 seconds since the last successful Slow publication. The next scrape at
 or after this age starts or joins a refresh, including on a response-cache hit.
 The previous snapshot remains usable while collection runs; successful
 publication replaces it and invalidates the response cache. Failed refreshes
-leave its contents and expiration unchanged. At 900 seconds (the default TTL)
+leave its contents and expiration unchanged. After a recorded lane failure,
+refresh-ahead retries wait another `RefreshIntervalSeconds` while the previous
+snapshot remains usable. Cache hits also avoid rejoining queued or running Slow
+work. Once the snapshot expires, the ordinary demand-driven refresh policy
+applies again rather than serving stale data. At 900 seconds (the default TTL)
 it reaches its freshness limit and is omitted once that limit is exceeded.
 Cold or expired snapshots are always eligible, even if a pre-existing custom
 TTL is shorter than the refresh interval. Set the interval below TTL with room

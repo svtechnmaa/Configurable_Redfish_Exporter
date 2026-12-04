@@ -58,7 +58,11 @@ async def test_cache_hit_refreshes_slow_while_serving_previous_snapshot(monkeypa
         assert first.content == original.content
         assert target.slow.snapshot is old_state.snapshot
         fast_generation = target.fast.generation
-        followers = await asyncio.gather(*(request() for _ in range(3)))
+        async def unexpected_attachment(*args, **kwargs):
+            pytest.fail("cache hit rejoined an already running Slow refresh")
+        with monkeypatch.context() as follower_patch:
+            follower_patch.setattr(router, "ensure_cycle", unexpected_attachment)
+            followers = await asyncio.gather(*(request() for _ in range(3)))
         assert all(response.content == original.content for response in followers)
         assert calls == 1  # concurrent cache hits attach to existing work
         assert target.fast.generation == fast_generation  # no proactive Fast refresh
@@ -150,3 +154,56 @@ async def test_cached_response_survives_refresh_denial_or_disabled_slow(monkeypa
     assert response.status_code == 200
     assert response.content == expected.content
     assert target.active_cycle is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("cache_hit", [True, False])
+async def test_failed_refresh_does_not_retry_on_every_scrape(monkeypatch, tmp_path, cache_hit):
+    installed = setup(monkeypatch, tmp_path, raw=False)
+    _, target = await scrape("info")
+    expected, _ = await scrape("info")
+    profile = router._resolve_profile("sample")
+    profile = replace(profile, tuning=replace(profile.tuning, slow=replace(
+        profile.tuning.slow, refresh_interval_seconds=120)))
+    monkeypatch.setattr(router, "_resolve_profile", lambda config: profile)
+    target.slow = replace(target.slow, last_success_at=time.time() - 121)
+    previous = target.slow
+    attempts = 0
+
+    async def failing_slow(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        raise SlowLaneError("fixture collection failure")
+
+    monkeypatch.setattr(cycle_callbacks, "run_slow_lane", failing_slow)
+    await scrape("info")
+    assert attempts == 1
+    assert target.slow.last_failure_at is not None
+    network_calls = installed.call_log.calls.copy()
+    for _ in range(3):
+        if not cache_hit:
+            router._TARGET_REGISTRY.response_cache.invalidate(target.key)
+        response, _ = await scrape("info")
+        assert response.content == expected.content
+        assert target.active_cycle is None
+    assert attempts == 1
+    assert installed.call_log.calls == network_calls
+    assert target.slow.snapshot is previous.snapshot
+    assert target.slow.last_success_at == previous.last_success_at
+    assert target.slow.generation == previous.generation
+
+    # Fast expiration still triggers Fast collection during Slow's cooldown.
+    target.fast = replace(target.fast, last_success_at=0)
+    fast_generation = target.fast.generation
+    router._TARGET_REGISTRY.response_cache.invalidate(target.key)
+    response, _ = await scrape("info")
+    assert response.content == expected.content
+    assert target.fast.generation == fast_generation + 1
+    assert attempts == 1
+
+    # The next eligible scrape retries; no background polling is required.
+    target.slow = replace(target.slow, last_failure_at=time.time() - 121)
+    response, _ = await scrape("info")
+    assert response.content == expected.content
+    assert attempts == 2
+    assert target.slow.snapshot is previous.snapshot
