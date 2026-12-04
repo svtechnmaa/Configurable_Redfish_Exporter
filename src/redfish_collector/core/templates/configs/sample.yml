@@ -106,7 +106,7 @@ Metrics:
     Type: Gauge
     Result: State
     Label: ["ServerAddress","HostName","Model", "MediaType", "SerialNumber","BlockSizeBytes","CapacityGB","CapacityB"]
-    Datapoint: ArrayController.PhysicalDrive
+    Datapoint: Storage.PhysicalDrive
     StatusCode:
       ENABLED: 0
       WARNING: 1
@@ -119,7 +119,7 @@ Metrics:
     Type: Gauge
     Result: Health
     Label: ["ServerAddress","HostName","Model", "MediaType", "SerialNumber","BlockSizeBytes","CapacityGB","CapacityB"]
-    Datapoint: ArrayController.PhysicalDrive
+    Datapoint: Storage.PhysicalDrive
     StatusCode:
       OK: 0
       WARNING: 1
@@ -149,31 +149,111 @@ Metrics:
       WARNING: 1
       CRITICAL: 2
       UNKNOWN: 99
-  - Name: PhysicalServer_EthernetInterfaceStatus
-    Description: 'physical server interface network status'
+  - Name: PhysicalServer_StorageHealth
+    Description: 'physical storage controller health'
     Type: Gauge
-    Label: ["ServerAddress","HostName","MACAddress","SpeedMbps"]
-    Datapoint: EthernetInterface
-    Result: State
-    StatusCode:
-      ENABLED: 0
-      WARNING: 1
-      DISABLED: 2
-      GOODINUSE: 0
-      UNKNOWN: 99
-      STANDBYOFFLINE: 2
-      OFFLINE: 2
-  - Name: PhysicalServer_EthernetInterfaceHealth
-    Description: 'physical server interface network health'
-    Type: Gauge
-    Label: ["ServerAddress","HostName","MACAddress","SpeedMbps"]
-    Datapoint: EthernetInterface
+    Label: ["ServerAddress","HostName","Id","Model","SerialNumber","URI"]
+    Datapoint: Storage
     Result: Health
     StatusCode:
       OK: 0
       WARNING: 1
       CRITICAL: 2
       UNKNOWN: 99
+  - Name: PhysicalServer_LogicalVolumeHealth
+    Description: 'logical volume health'
+    Type: Gauge
+    Label: ["ServerAddress","HostName","Id","URI","RAIDType"]
+    Datapoint: Storage.LogicalVolume
+    Result: Health
+    StatusCode:
+      OK: 0
+      WARNING: 1
+      CRITICAL: 2
+      UNKNOWN: 99
+  - Name: PhysicalServer_NetworkAdapterHealth
+    Description: 'physical network adapter health'
+    Type: Gauge
+    Label: ["ServerAddress","HostName","Id","Name","FirmwareVersion","URI"]
+    Datapoint: NetworkAdapter
+    Result: Health
+    StatusCode:
+      OK: 0
+      WARNING: 1
+      CRITICAL: 2
+      UNKNOWN: 99
+  - Name: PhysicalServer_StorageStatus
+    Description: 'physical storage controller status'
+    Type: Gauge
+    Label: ["ServerAddress","HostName","Id","Model","SerialNumber","URI"]
+    Datapoint: Storage
+    Result: State
+    StatusCode:
+      ENABLED: 0
+      WARNING: 1
+      DISABLED: 2
+      GOODINUSE: 0
+      OFFLINE: 2
+      ABSENT: 2
+      UNKNOWN: 99
+  - Name: PhysicalServer_LogicalVolumeStatus
+    Description: 'logical volume status'
+    Type: Gauge
+    Label: ["ServerAddress","HostName","Id","URI","RAIDType"]
+    Datapoint: Storage.LogicalVolume
+    Result: State
+    StatusCode:
+      ENABLED: 0
+      WARNING: 1
+      DISABLED: 2
+      GOODINUSE: 0
+      OFFLINE: 2
+      ABSENT: 2
+      UNKNOWN: 99
+  - Name: PhysicalServer_NetworkAdapterStatus
+    Description: 'physical network adapter status'
+    Type: Gauge
+    Label: ["ServerAddress","HostName","Id","Name","FirmwareVersion","URI"]
+    Datapoint: NetworkAdapter
+    Result: State
+    StatusCode:
+      ENABLED: 0
+      WARNING: 1
+      DISABLED: 2
+      GOODINUSE: 0
+      OFFLINE: 2
+      ABSENT: 2
+      UNKNOWN: 99
+  - Name: PhysicalServer_LogicalVolumeCapacityBytes
+    Description: 'logical volume capacity in bytes'
+    Type: Gauge
+    Label: ["ServerAddress","HostName","Id","URI","RAIDType"]
+    Datapoint: Storage.LogicalVolume
+    Result: CapacityBytes
+  - Name: PhysicalServer_NetworkPortStatus
+    Description: 'physical network port Status'
+    Type: Gauge
+    Label: ["ServerAddress","HostName","Id","MACAddress","URI"]
+    Datapoint: NetworkAdapter.PhysicalPort
+    Result: PortStateCode
+  - Name: PhysicalServer_NetworkPortHealth
+    Description: 'physical network port Health'
+    Type: Gauge
+    Label: ["ServerAddress","HostName","Id","MACAddress","URI"]
+    Datapoint: NetworkAdapter.PhysicalPort
+    Result: PortHealthCode
+  - Name: PhysicalServer_NetworkPortLinkStatus
+    Description: 'physical network port LinkStatus'
+    Type: Gauge
+    Label: ["ServerAddress","HostName","Id","MACAddress","URI"]
+    Datapoint: NetworkAdapter.PhysicalPort
+    Result: LinkCode
+  - Name: PhysicalServer_NetworkPortSpeedMbps
+    Description: 'physical network port SpeedMbps'
+    Type: Gauge
+    Label: ["ServerAddress","HostName","Id","MACAddress","URI"]
+    Datapoint: NetworkAdapter.PhysicalPort
+    Result: SpeedMbps
   - Name: PhysicalServer_processorStatus
     Description: 'physical server processor status'
     Type: Gauge
