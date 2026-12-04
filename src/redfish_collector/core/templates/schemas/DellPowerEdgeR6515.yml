@@ -1,12 +1,5 @@
-# v2 migration of DellPowerEdgeR6515.yml, field-for-field equivalent to the
-# shipped v1 file. PhysicalDrive is an inline-collection reading `.Drives[*]`
-# from the ArrayController's own fetched body — the v1 file's separate
-# `$inituri: .../Storage/{{ arraycontrollerid }}` refetch resolves to the
-# SAME URL as the controller's own page (its `arraycontrollerid` capture is
-# just that page's own last URL path segment), so the v1 crawler's second
-# fetch was fetching identical content a second time; the v2 inline-
-# collection reads the SAME data already present in the first fetch,
-# without repeating that redundant request.
+# Vendor model schema: canonical Storage and NetworkAdapter (issue #43).
+# New API mappings require firmware-specific verification.
 Version: 2
 Kind: VendorModelSchema
 Model: Dell PowerEdge R6515
@@ -14,20 +7,27 @@ Collection:
   Fast:
     Resources: [Common]
   Slow:
-    Resources: [ArrayController, MemoryDIMM, EthernetInterface, Processor, Thermal, Power]
+    Resources: [Storage, MemoryDIMM, NetworkAdapter, Processor, Thermal, Power]
 Resources:
   Common:
     Strategies:
       - Id: main
         Kind: object
         URI: "/redfish/v1/Systems/{{ system_id }}"
-  ArrayController:
+  Storage:
     Strategies:
       - Id: main
         Kind: collection
         URI: "/redfish/v1/Systems/{{ system_id }}/Storage"
         Members: '$.Members[*]."@odata.id"'
         Children:
+          LogicalVolume:
+            Strategies:
+              - Id: linked-volumes
+                Kind: collection
+                URIFrom:
+                  ParentPath: '$.Volumes."@odata.id"'
+                Members: '$.Members[*]."@odata.id"'
           PhysicalDrive:
             Strategies:
               - Id: main
@@ -39,12 +39,31 @@ Resources:
         Kind: collection
         URI: "/redfish/v1/Systems/{{ system_id }}/Memory"
         Members: '$.Members[*]."@odata.id"'
-  EthernetInterface:
+  NetworkAdapter:
     Strategies:
       - Id: main
         Kind: collection
-        URI: "/redfish/v1/Systems/{{ system_id }}/EthernetInterfaces"
+        URI: "/redfish/v1/Chassis/{{ system_id }}/NetworkAdapters"
         Members: '$.Members[*]."@odata.id"'
+        Capture:
+          adapter_id: "$.Id"
+        Children:
+          PhysicalPort:
+            Strategies:
+              - Id: ports
+                Kind: collection
+                URIFrom:
+                  ParentPath: '$.Ports."@odata.id"'
+                Members: '$.Members[*]."@odata.id"'
+              - Id: network-ports
+                Kind: collection
+                URIFrom:
+                  ParentPath: '$.NetworkPorts."@odata.id"'
+                Members: '$.Members[*]."@odata.id"'
+              - Id: legacy-port-uri
+                Kind: collection
+                URI: "/redfish/v1/Chassis/{{ system_id }}/NetworkAdapters/{{ adapter_id }}/NetworkPorts"
+                Members: '$.Members[*]."@odata.id"'
   Processor:
     Strategies:
       - Id: main
@@ -108,10 +127,12 @@ Components:
       SystemType: {Type: string, Select: [{Path: "$.SystemType"}]}
       UUID: {Type: string, Select: [{Path: "$.UUID"}]}
 
-  ArrayController:
-    Records: {Resource: ArrayController, Select: members}
+  Storage:
+    Records: {Resource: Storage, Select: members}
     Identity: {Select: [{Path: "$.Id"}]}
     Fields:
+      URI: {Type: string, Select: [{Path: "$.\"@odata.id\""}]}
+      FirmwareVersion: {Type: string, Select: [{Path: "$.StorageControllers[0].FirmwareVersion"}, {Path: "$.FirmwareVersion"}]}
       AdapterType: {Type: string, Select: [{Path: "$.AdapterType"}]}
       ControllerPartNumber: {Type: string, Select: [{Path: "$.ControllerPartNumber"}]}
       CurrentOperatingMode: {Type: string, Select: [{Path: "$.CurrentOperatingMode"}]}
@@ -129,10 +150,32 @@ Components:
       WriteCacheWithoutBackupPowerEnabled: {Type: boolean, Select: [{Path: "$.WriteCacheWithoutBackupPowerEnabled"}]}
       Status: {Type: status, Select: [{Path: "$.Status"}]}
     Children:
-      PhysicalDrive:
-        Records: {Resource: ArrayController.PhysicalDrive, Select: members}
+      LogicalVolume:
+        Records: {Resource: Storage.LogicalVolume, Select: members}
         Identity: {Select: [{Path: "$.Id"}]}
         Fields:
+          Name: {Type: string, Select: [{Path: "$.Name"}, {Path: "$.LogicalDriveName"}]}
+          URI: {Type: string, Select: [{Path: "$.\"@odata.id\""}]}
+          RAIDType: {Type: string, Select: [{Path: "$.RAIDType"}, {Path: "$.VolumeType"}]}
+          CapacityBytes:
+            Type: number
+            Select:
+              - Path: "$.CapacityBytes"
+              - Path: "$.CapacityMiB"
+                Transforms:
+                  - Op: multiply
+                    Value: 1048576
+          DriveReferences: {Type: object, Select: [{Path: "$.Links.Drives"}, {Path: "$.Links.DataDrives"}]}
+          ActiveSpareDrives: {Type: object, Select: [{Path: "$.Links.ActiveSpareDrives"}]}
+          StandbySpareDrives: {Type: object, Select: [{Path: "$.Links.StandbySpareDrives"}]}
+          LogicalDriveStatusReasons: {Type: object, Select: [{Path: "$.LogicalDriveStatusReasons"}]}
+          Operations: {Type: object, Select: [{Path: "$.Operations"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+      PhysicalDrive:
+        Records: {Resource: Storage.PhysicalDrive, Select: members}
+        Identity: {Select: [{Path: "$.Id"}]}
+        Fields:
+          CapacityB: {Type: number, Select: [{Path: "$.CapacityBytes"}]}
           SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
           BlockSizeBytes: {Type: number, Select: [{Path: "$.BlockSizeBytes"}]}
           CapacityBytes: {Type: number, Select: [{Path: "$.CapacityBytes"}]}
@@ -175,18 +218,71 @@ Components:
       VolatileSizeMiB: {Type: number, Select: [{Path: "$.VolatileSizeMiB"}]}
       Status: {Type: status, Select: [{Path: "$.Status"}]}
 
-  EthernetInterface:
-    Records: {Resource: EthernetInterface, Select: members}
+  NetworkAdapter:
+    Records: {Resource: NetworkAdapter, Select: members}
     Identity: {Select: [{Path: "$.Id"}]}
     Fields:
-      FullDuplex: {Type: boolean, Select: [{Path: "$.FullDuplex"}]}
-      InterfaceEnabled: {Type: boolean, Select: [{Path: "$.InterfaceEnabled"}]}
-      LinkStatus: {Type: string, Select: [{Path: "$.LinkStatus"}]}
-      MACAddress: {Type: string, Select: [{Path: "$.MACAddress"}]}
       Name: {Type: string, Select: [{Path: "$.Name"}]}
-      SpeedMbps: {Type: number, Select: [{Path: "$.SpeedMbps"}]}
+      URI: {Type: string, Select: [{Path: "$.\"@odata.id\""}]}
+      Model: {Type: string, Select: [{Path: "$.Model"}, {Path: "$.Name"}]}
+      Manufacturer: {Type: string, Select: [{Path: "$.Manufacturer"}]}
+      SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+      PartNumber: {Type: string, Select: [{Path: "$.PartNumber"}]}
+      FirmwareVersion: {Type: string, Select: [{Path: "$.Firmware.Current.VersionString"}, {Path: "$.Controllers[0].FirmwarePackageVersion"}]}
+      StructuredName: {Type: string, Select: [{Path: "$.StructuredName"}, {Path: "$.Oem.Hpe.StructuredName"}]}
       Status: {Type: status, Select: [{Path: "$.Status"}]}
-      UefiDevicePath: {Type: string, Select: [{Path: "$.UefiDevicePath"}]}
+    Children:
+      PhysicalPort:
+        Records: {Resource: NetworkAdapter.PhysicalPort, Select: members}
+        Identity: {Select: [{Path: "$.Id"}, {Path: "$.MacAddress"}, {Path: "$.AssociatedNetworkAddresses[0]"}, {Path: "$.Ethernet.AssociatedMACAddresses[0]"}]}
+        Fields:
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          URI: {Type: string, Select: [{Path: "$.\"@odata.id\""}]}
+          MACAddress: {Type: string, Select: [{Path: "$.MacAddress"}, {Path: "$.AssociatedNetworkAddresses[0]"}, {Path: "$.Ethernet.AssociatedMACAddresses[0]"}]}
+          SpeedMbps: {Type: number, Select: [{Path: "$.SpeedMbps"}, {Path: "$.CurrentLinkSpeedMbps"}]}
+          FullDuplex: {Type: boolean, Select: [{Path: "$.FullDuplex"}, {Path: "$.Ethernet.FullDuplex"}]}
+          IPv4Addresses: {Type: object, Select: [{Path: "$.IPv4Addresses"}]}
+          IPv6Addresses: {Type: object, Select: [{Path: "$.IPv6Addresses"}]}
+          LinkStatus: {Type: string, Select: [{Path: "$.LinkStatus"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+          StatusHealth: {Type: string, Select: [{Path: "$.Status.Health"}, {Path: "$.StatusHealth"}]}
+          StatusState: {Type: string, Select: [{Path: "$.Status.State"}, {Path: "$.StatusState"}]}
+          GoodReceives: {Type: number, Select: [{Path: "$.Oem.Hpe.GoodReceives"}, {Path: "$.GoodReceives"}]}
+          GoodTransmits: {Type: number, Select: [{Path: "$.Oem.Hpe.GoodTransmits"}, {Path: "$.GoodTransmits"}]}
+          BadReceives: {Type: number, Select: [{Path: "$.Oem.Hpe.BadReceives"}, {Path: "$.BadReceives"}]}
+          BadTransmits: {Type: number, Select: [{Path: "$.Oem.Hpe.BadTransmits"}, {Path: "$.BadTransmits"}]}
+          LinkCode:
+            Type: number
+            Select:
+              - Path: "$.LinkStatus"
+                Transforms:
+                  - Op: map
+                    Values: {"LinkUp":0,"Up":0,"LinkDown":2,"Down":2,"NoLink":2}
+                    Default: 99
+          PortHealthCode:
+            Type: number
+            Select:
+              - Path: "$.Status.Health"
+                Transforms:
+                  - Op: map
+                    Values: {"OK":0,"Warning":1,"Critical":2,"Unknown":99}
+              - Path: "$.StatusHealth"
+                Transforms:
+                  - Op: map
+                    Values: {"OK":0,"Warning":1,"Critical":2,"Unknown":99}
+                    Default: 99
+          PortStateCode:
+            Type: number
+            Select:
+              - Path: "$.Status.State"
+                Transforms:
+                  - Op: map
+                    Values: {"Enabled":0,"Warning":1,"Disabled":2,"GoodInUse":0,"StandbyOffline":2,"Offline":2,"UnavailableOffline":2,"Absent":2,"Unknown":99}
+              - Path: "$.StatusState"
+                Transforms:
+                  - Op: map
+                    Values: {"Enabled":0,"Warning":1,"Disabled":2,"GoodInUse":0,"StandbyOffline":2,"Offline":2,"UnavailableOffline":2,"Absent":2,"Unknown":99}
+                    Default: 99
 
   Processor:
     Records: {Resource: Processor, Select: members}
