@@ -50,21 +50,32 @@ async def test_cache_hit_refreshes_slow_while_serving_previous_snapshot(monkeypa
         return await original_run(*args, **kwargs)
 
     monkeypatch.setattr(cycle_callbacks, "run_slow_lane", held_slow)
+    emissions = []
+    original_emit = router._emit_metrics
+    def tracked_emit(*args, **kwargs):
+        emissions.append(True)
+        return original_emit(*args, **kwargs)
+    monkeypatch.setattr(router, "_emit_metrics", tracked_emit)
     target.slow = replace(target.slow, last_success_at=time.time() - 121)
     first = await asyncio.wait_for(request(), 5)
     await asyncio.wait_for(entered.wait(), 5)
     cycle = target.active_cycle_task
     try:
         assert first.content == original.content
+        assert emissions == []  # arranging a refresh reuses the cached body
         assert target.slow.snapshot is old_state.snapshot
         fast_generation = target.fast.generation
         async def unexpected_attachment(*args, **kwargs):
             pytest.fail("cache hit rejoined an already running Slow refresh")
         with monkeypatch.context() as follower_patch:
             follower_patch.setattr(router, "ensure_cycle", unexpected_attachment)
+            def unexpected_admission():
+                pytest.fail("cache hit consumed admission during Slow refresh")
+            follower_patch.setattr(router._TARGET_REGISTRY.admission, "try_admit", unexpected_admission)
             followers = await asyncio.gather(*(request() for _ in range(3)))
         assert all(response.content == original.content for response in followers)
-        assert calls == 1  # concurrent cache hits attach to existing work
+        assert emissions == []
+        assert calls == 1  # concurrent cache hits serve the existing body
         assert target.fast.generation == fast_generation  # no proactive Fast refresh
     finally:
         release.set()
@@ -85,6 +96,7 @@ async def test_cache_hit_refreshes_slow_while_serving_previous_snapshot(monkeypa
         assert not target.slow.is_refresh_due(120)
         refreshed = await request()
         assert refreshed.content == original.content  # unchanged metric contract
+        assert len(emissions) == 1  # publication invalidated the old body
 
 
 @pytest.mark.anyio
@@ -150,6 +162,9 @@ async def test_cached_response_survives_refresh_denial_or_disabled_slow(monkeypa
         monkeypatch.setattr(router, "ensure_cycle", denied)
     else:
         target.slow_disabled = True
+    def unexpected_emit(*args, **kwargs):
+        pytest.fail("valid cache body was regenerated on refresh denial")
+    monkeypatch.setattr(router, "_emit_metrics", unexpected_emit)
     response = await request()
     assert response.status_code == 200
     assert response.content == expected.content
@@ -207,3 +222,71 @@ async def test_failed_refresh_does_not_retry_on_every_scrape(monkeypatch, tmp_pa
     assert response.content == expected.content
     assert attempts == 2
     assert target.slow.snapshot is previous.snapshot
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("accepting,requested,running,arrangements", [
+    (True, True, False, 0),
+    (True, False, True, 0),
+    (False, True, True, 1),
+    (True, False, False, 1),
+])
+async def test_cached_body_checks_actual_slow_work(monkeypatch, tmp_path, accepting, requested, running, arrangements):
+    from types import SimpleNamespace
+    from redfish_collector.core.targets.refresh_context import Lane
+    setup(monkeypatch, tmp_path, raw=False)
+    _, target = await scrape("info")
+    expected, _ = await scrape("info")
+    target.slow = replace(target.slow, last_success_at=time.time() - 601)
+    target.active_cycle = SimpleNamespace(
+        accepting=accepting, requested_lanes={Lane.SLOW} if requested else set(),
+        slow_task=SimpleNamespace(done=lambda: not running),
+        # A pending future by itself does not prove work is queued/running.
+        lane_futures={Lane.SLOW: SimpleNamespace(done=lambda: False)},
+    )
+    calls = []
+    admissions = []
+    registry = router._TARGET_REGISTRY
+    admit = registry.admission.try_admit
+    def tracked_admission():
+        admissions.append(True)
+        return admit()
+    async def arrange(*args, **kwargs):
+        calls.append(True)
+        return target.active_cycle, None, frozenset()
+    def unexpected_emit(*args, **kwargs):
+        pytest.fail("valid cached body regenerated")
+    monkeypatch.setattr(registry.admission, "try_admit", tracked_admission)
+    monkeypatch.setattr(router, "ensure_cycle", arrange)
+    monkeypatch.setattr(router, "_emit_metrics", unexpected_emit)
+    response = await request()
+    assert response.content == expected.content
+    assert len(calls) == len(admissions) == arrangements
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("change", ["publication", "expiry"])
+async def test_cache_change_during_arrangement_does_not_resurrect_cached_body(monkeypatch, tmp_path, change):
+    setup(monkeypatch, tmp_path, raw=False)
+    _, target = await scrape("info")
+    expected, _ = await scrape("info")
+    target.slow = replace(target.slow, last_success_at=time.time() - 601)
+    cache = router._TARGET_REGISTRY.response_cache
+    emissions = []
+    emit = router._emit_metrics
+    def tracked_emit(*args, **kwargs):
+        emissions.append(True)
+        return emit(*args, **kwargs)
+    async def arrange(*args, **kwargs):
+        if change == "publication":
+            target.slow = target.slow.published(target.slow.snapshot)
+            cache.invalidate(target.key)
+        else:
+            cache._entries[target.key] = replace(cache._entries[target.key], expires_at=0)
+        return None, None, frozenset()
+    monkeypatch.setattr(router, "ensure_cycle", arrange)
+    monkeypatch.setattr(router, "_emit_metrics", tracked_emit)
+    response = await request()
+    assert response.content == expected.content
+    assert len(emissions) == 1
+    assert cache.get(target.key) == response.content

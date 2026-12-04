@@ -271,7 +271,10 @@ publication replaces it and invalidates the response cache. Failed refreshes
 leave its contents and expiration unchanged. After a recorded lane failure,
 refresh-ahead retries wait another `RefreshIntervalSeconds` while the previous
 snapshot remains usable. Cache hits also avoid rejoining queued or running Slow
-work. Once the snapshot expires, the ordinary demand-driven refresh policy
+work. A cache hit that arranges a new refresh also returns the cached body
+without rebuilding metrics, provided the entry has not expired or been
+invalidated during scheduling. Successful publication invalidates the entry so
+a later scrape builds metrics from the new snapshot. Once the snapshot expires, the ordinary demand-driven refresh policy
 applies again rather than serving stale data. At 900 seconds (the default TTL)
 it reaches its freshness limit and is omitted once that limit is exceeded.
 Cold or expired snapshots are always eligible, even if a pre-existing custom

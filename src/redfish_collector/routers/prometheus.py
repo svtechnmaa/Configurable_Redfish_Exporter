@@ -366,10 +366,13 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
         else:
             existing.touch()
             cycle = existing.active_cycle
-            slow_future = cycle.lane_futures.get(Lane.SLOW) if cycle is not None else None
+            slow_in_flight = cycle is not None and cycle.accepting and (
+                Lane.SLOW in cycle.requested_lanes
+                or (cycle.slow_task is not None and not cycle.slow_task.done())
+            )
             if (existing.slow_disabled
                     or not existing.slow.is_refresh_due(profile.tuning.slow.refresh_interval_seconds)
-                    or (slow_future is not None and not slow_future.done())):
+                    or slow_in_flight):
                 # Queued/running Slow work already owns this refresh. A
                 # valid cache hit need not re-enter admission or attachment.
                 return PlainTextResponse(cached)
@@ -442,6 +445,13 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
                 # a cold identity with no usable Fast data is overloaded.
                 if not target.fast.is_usable():
                     return _overload_response(profile)
+
+        if cached is not None:
+            # Admission/attachment may have yielded to publication or TTL
+            # expiry. Recheck rather than resurrecting an invalidated body.
+            cached = target_registry.response_cache.get(cache_key)
+            if cached is not None:
+                return PlainTextResponse(cached)
 
         # Only join a lane this cycle actually accepted (`ensure_cycle`'s
         # returned `accepted_lanes`), and only on the EXACT context object
