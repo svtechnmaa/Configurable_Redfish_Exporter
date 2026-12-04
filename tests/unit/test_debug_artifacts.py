@@ -24,7 +24,7 @@ def _store(tmp_path: Path, **overrides) -> DebugArtifactStore:
 class TestDisabledByDefault:
     def test_disabled_store_writes_nothing(self, tmp_path: Path) -> None:
         store = DebugArtifactStore(root_directory=str(tmp_path))
-        result = store.write("192.0.2.10", "sample", "RawData.json", {"a": 1})
+        result = store.write("192.0.2.10", "sample", "RawFastData.json", {"a": 1})
         assert result is None
         assert list(tmp_path.iterdir()) == []
 
@@ -32,7 +32,7 @@ class TestDisabledByDefault:
 class TestAtomicWrite:
     def test_write_produces_readable_file_no_partial_state(self, tmp_path: Path) -> None:
         store = _store(tmp_path)
-        path = store.write("192.0.2.10", "sample", "RawData.json", {"a": 1})
+        path = store.write("192.0.2.10", "sample", "RawFastData.json", {"a": 1})
         assert path is not None
         assert json.loads(path.read_text()) == {"a": 1}
         # No leftover temp files.
@@ -42,19 +42,19 @@ class TestAtomicWrite:
 class TestTargetConfigIsolation:
     def test_different_targets_get_different_directories(self, tmp_path: Path) -> None:
         store = _store(tmp_path)
-        path_a = store.write("192.0.2.10", "sample", "RawData.json", {"a": 1})
-        path_b = store.write("192.0.2.20", "sample", "RawData.json", {"a": 2})
+        path_a = store.write("192.0.2.10", "sample", "RawFastData.json", {"a": 1})
+        path_b = store.write("192.0.2.20", "sample", "RawFastData.json", {"a": 2})
         assert path_a.parent != path_b.parent
 
     def test_different_configs_same_address_get_different_directories(self, tmp_path: Path) -> None:
         store = _store(tmp_path)
-        path_a = store.write("192.0.2.10", "sample", "RawData.json", {"a": 1})
-        path_b = store.write("192.0.2.10", "other", "RawData.json", {"a": 2})
+        path_a = store.write("192.0.2.10", "sample", "RawFastData.json", {"a": 1})
+        path_b = store.write("192.0.2.10", "other", "RawFastData.json", {"a": 2})
         assert path_a.parent != path_b.parent
 
     def test_directory_name_is_not_raw_address_or_config(self, tmp_path: Path) -> None:
         store = _store(tmp_path)
-        path = store.write("192.0.2.10", "sample", "RawData.json", {"a": 1})
+        path = store.write("192.0.2.10", "sample", "RawFastData.json", {"a": 1})
         assert "192.0.2.10" not in path.parent.name
         assert "sample" not in path.parent.name
 
@@ -63,14 +63,14 @@ class TestRootContainment:
     def test_relative_root_rejected(self, tmp_path: Path) -> None:
         store = _store(tmp_path, root_directory="relative/path")
         with pytest.raises(ContainmentError):
-            store.write("192.0.2.10", "sample", "RawData.json", {"a": 1})
+            store.write("192.0.2.10", "sample", "RawFastData.json", {"a": 1})
 
 
 class TestPerFileBound:
     def test_oversized_artifact_rejected(self, tmp_path: Path) -> None:
         store = _store(tmp_path, max_file_bytes=10)
         with pytest.raises(DebugArtifactError):
-            store.write("192.0.2.10", "sample", "RawData.json", {"a": "x" * 1000})
+            store.write("192.0.2.10", "sample", "RawFastData.json", {"a": "x" * 1000})
 
 
 class TestPerTargetFileCountEviction:
@@ -92,10 +92,10 @@ class TestTotalByteBound:
     ) -> None:
         store = _store(tmp_path, max_total_bytes=70, max_file_bytes=70)
         other = store.write("192.0.2.10", "sample", "NormalizedData.json", {"a": "x" * 20}, now=1000)
-        raw = store.write("192.0.2.20", "sample", "RawData.json", {"a": "x" * 20},
+        raw = store.write("192.0.2.20", "sample", "RawFastData.json", {"a": "x" * 20},
                           now=999 if destination_oldest else 1001)
         replacement = {"a": "y" * replacement_length}
-        store.write("192.0.2.20", "sample", "RawData.json", replacement, now=1002)
+        store.write("192.0.2.20", "sample", "RawFastData.json", replacement, now=1002)
         assert json.loads(raw.read_text()) == replacement
         assert other.exists() == (replacement_length <= 30)
         assert store._total_bytes == sum(p.stat().st_size for p in tmp_path.glob("*/*.json"))
@@ -121,8 +121,8 @@ class TestConcurrentWritesDoNotCorrupt:
     def test_sequential_writes_to_same_file_stay_consistent(self, tmp_path: Path) -> None:
         store = _store(tmp_path)
         for i in range(5):
-            store.write("192.0.2.10", "sample", "RawData.json", {"n": i})
-        path = store._target_dir("192.0.2.10", "sample") / "RawData.json"
+            store.write("192.0.2.10", "sample", "RawFastData.json", {"n": i})
+        path = store._target_dir("192.0.2.10", "sample") / "RawFastData.json"
         assert json.loads(path.read_text()) == {"n": 4}
 
 
@@ -157,7 +157,7 @@ class TestSymlinkRaceResistantWrite:
 
         store = _store(root)
         with pytest.raises(OSError):
-            store.write("192.0.2.10", "sample", "RawData.json", {"a": 1})
+            store.write("192.0.2.10", "sample", "RawFastData.json", {"a": 1})
 
         # The escape target must never receive the write.
         assert list(outside.iterdir()) == []
@@ -185,7 +185,7 @@ class TestSymlinkRaceResistantWrite:
 
         store = _store(root_link)
         with pytest.raises(OSError):
-            store.write("192.0.2.10", "sample", "RawData.json", {"a": 1})
+            store.write("192.0.2.10", "sample", "RawFastData.json", {"a": 1})
 
         # The symlink target must never receive the write.
         assert list(outside.iterdir()) == []
@@ -203,9 +203,9 @@ class TestSymlinkRaceResistantWrite:
         store = _store(tmp_path)
         target_dir = store._target_dir("192.0.2.10", "sample")
         target_dir.mkdir(parents=True)
-        (target_dir / "RawData.json").symlink_to(evil_file)
+        (target_dir / "RawFastData.json").symlink_to(evil_file)
 
-        path = store.write("192.0.2.10", "sample", "RawData.json", {"a": 1})
+        path = store.write("192.0.2.10", "sample", "RawFastData.json", {"a": 1})
         assert path is not None
         assert not path.is_symlink()
         assert json.loads(path.read_text()) == {"a": 1}
@@ -225,7 +225,7 @@ class TestSymlinkRaceResistantWrite:
 
         store = _store(parent_link / "debug-root")
         with pytest.raises(OSError):
-            store.write("192.0.2.10", "sample", "RawData.json", {"a": 1})
+            store.write("192.0.2.10", "sample", "RawFastData.json", {"a": 1})
 
         assert list(outside.iterdir()) == []
 
@@ -237,7 +237,7 @@ class TestNoSecretsWritten:
         redacted data; this test documents that the store performs no
         implicit secret injection (e.g. no automatic credential/env dump)."""
         store = _store(tmp_path)
-        path = store.write("192.0.2.10", "sample", "RawData.json", {"safe": "value"})
+        path = store.write("192.0.2.10", "sample", "RawFastData.json", {"safe": "value"})
         content = path.read_text()
         assert "safe" in content
         assert "password" not in content.lower()

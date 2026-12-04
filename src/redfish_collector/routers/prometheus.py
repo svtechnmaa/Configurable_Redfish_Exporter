@@ -235,6 +235,7 @@ def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metr
     # the exact same `idList` value is reused for every metric below,
     # never recomputed.
     idList = jsonpathCollector(collectedData, str("$..Id"), output='fullpath&value')
+    warned_roots = set()
     for metric in metricsConfig:
         standard = ['Name', 'Description', 'Label', 'Datapoint', 'Result', 'Type']
         errorFlag = 0
@@ -251,7 +252,9 @@ def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metr
                 logging.debug("[%s] Split datapoint %s to %s" % (serverAddress, metric['Datapoint'], elements))
 
                 if not isinstance(collectedData.get(elements[0]), list):
-                    logging.warning(f"[{serverAddress}] Data point root is not a list: {elements[0]}")
+                    if elements[0] not in warned_roots:
+                        logging.warning(f"[{serverAddress}] Data point root is not a list: {elements[0]}")
+                        warned_roots.add(elements[0])
                     continue
                 for memberID in idList:
                     if elements[-1] in memberID and elements[0] in memberID:
@@ -359,11 +362,18 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
             # Never serve it independently of registry cardinality — treat
             # it as a miss and fall through to the normal collection path.
             target_registry.response_cache.invalidate(cache_key)
+            cached = None
         else:
             existing.touch()
-            return PlainTextResponse(cached)
+            if existing.slow_disabled or not existing.slow.is_refresh_due(profile.tuning.slow.refresh_interval_seconds):
+                return PlainTextResponse(cached)
+            # A valid response must not suppress a due Slow refresh. Fall
+            # through to the existing cycle/attachment path; keep serving
+            # usable snapshots while that refresh runs.
 
     if not target_registry.admission.try_admit():
+        if cached is not None:
+            return PlainTextResponse(cached)
         return _overload_response(profile)
 
     try:
@@ -376,7 +386,7 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
         lanes_due = set()
         if not target.fast.is_usable():
             lanes_due.add(Lane.FAST)
-        if not target.slow.is_usable() and not target.slow_disabled:
+        if not target.slow_disabled and target.slow.is_refresh_due(profile.tuning.slow.refresh_interval_seconds):
             lanes_due.add(Lane.SLOW)
 
         accepted_lanes: frozenset = frozenset()

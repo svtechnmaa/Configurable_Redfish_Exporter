@@ -193,3 +193,22 @@ class TestTargetLifecycle:
         target = Target(key=("192.0.2.10", "sample"), last_activity=0.0)
         target.touch(now=12345.0)
         assert target.last_activity == 12345.0
+
+
+class TestRefreshEligibility:
+    def test_refresh_ahead_preserves_snapshot_until_expiration(self):
+        lane = SlowLaneState().published({"MemoryDIMM": [{"Id": "DIMM1"}]}, now=1000)
+        assert not lane.is_refresh_due(600, now=1599)
+        assert lane.is_refresh_due(600, now=1600)
+        assert lane.is_usable(now=1600)
+        failed = lane.failed("refresh failed")
+        assert failed.snapshot is lane.snapshot
+        assert failed.generation == lane.generation
+        assert failed.is_usable(now=1900)
+        assert not failed.is_usable(now=1901)
+        assert failed.is_refresh_due(600, now=1901)
+
+    def test_cold_and_short_ttl_are_due_without_waiting_for_interval(self):
+        assert SlowLaneState().is_refresh_due(600, now=0)
+        lane = SlowLaneState(ttl_seconds=30).published({}, now=1000)
+        assert lane.is_refresh_due(600, now=1031)

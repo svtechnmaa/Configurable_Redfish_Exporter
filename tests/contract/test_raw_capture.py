@@ -49,8 +49,15 @@ async def scrape(level="debug", host=HOST):
     return response, target
 
 
-def raw_file(tmp_path, host=HOST):
-    return tmp_path / debug_artifact_dirname(host, "sample") / "RawData.json"
+def raw_file(tmp_path, host=HOST, lane="fast"):
+    filename = "RawFastData.json" if lane == "fast" else "RawSlowData.json"
+    return tmp_path / debug_artifact_dirname(host, "sample") / filename
+
+
+def combined_capture(tmp_path):
+    fast = json.loads(raw_file(tmp_path).read_text())
+    slow = json.loads(raw_file(tmp_path, lane="slow").read_text())
+    return {**fast, "responses": fast["responses"] + slow["responses"]}
 
 
 @pytest.mark.anyio
@@ -70,7 +77,10 @@ async def test_raw_original_vendor_structure_and_no_extra_requests(monkeypatch, 
     assert system["Oem"]["Vendor"]["access_token"] == "***REDACTED***"
     assert body["Oem"]["Vendor"]["access_token"] == "secret"
     assert any("@odata.id" in r["body"] for r in captured["responses"])
-    assert {r["lane"] for r in captured["responses"]} == {"fast", "slow"}
+    assert {r["lane"] for r in captured["responses"]} == {"fast"}
+    slow = json.loads(raw_file(tmp_path, lane="slow").read_text())
+    assert {r["lane"] for r in slow["responses"]} == {"slow"}
+    assert not raw_file(tmp_path).with_name("RawData.json").exists()
     calls = installed.call_log.calls.copy()
     warm, _ = await scrape()
     assert installed.call_log.calls == calls
@@ -101,6 +111,7 @@ async def test_activation_independence(monkeypatch, tmp_path, raw, normalized, l
     await scrape(level)
     assert bool(copies) == (raw and level == "debug")
     assert raw_file(tmp_path).exists() == (raw and level == "debug")
+    assert raw_file(tmp_path, lane="slow").exists() == (raw and level == "debug")
     assert raw_file(tmp_path).with_name("NormalizedData.json").exists() == (normalized and level == "debug")
 
 
@@ -108,16 +119,20 @@ async def test_activation_independence(monkeypatch, tmp_path, raw, normalized, l
 async def test_fast_slow_refresh_and_expired_snapshots(monkeypatch, tmp_path):
     setup(monkeypatch, tmp_path)
     _, target = await scrape()
-    original = json.loads(raw_file(tmp_path).read_text())
     for lane in ("fast", "slow"):
+        original = json.loads(raw_file(tmp_path, lane=lane).read_text())
+        other = raw_file(tmp_path, lane="slow" if lane == "fast" else "fast")
+        other_bytes = other.read_bytes()
+        other_mtime = other.stat().st_mtime_ns
         setattr(target, lane, replace(getattr(target, lane), last_success_at=0))
         router._TARGET_REGISTRY.response_cache.invalidate(target.key)
         await scrape()
-        current = json.loads(raw_file(tmp_path).read_text())
+        current = json.loads(raw_file(tmp_path, lane=lane).read_text())
         assert current["cycle_id"] != original["cycle_id"]
         assert {a["lane"] for a in current["attempts"]} == {lane}
         assert current["contains_cached_responses"] is False
-        original = current
+        assert other.read_bytes() == other_bytes
+        assert other.stat().st_mtime_ns == other_mtime
 
 
 @pytest.mark.anyio
@@ -151,7 +166,8 @@ async def test_write_failure_never_fails_metrics(monkeypatch, tmp_path, caplog):
     monkeypatch.setattr(router._DEBUG_ARTIFACT_STORE, "write", fail)
     result, _ = await scrape()
     assert 'PhysicalServer_Query{ServerAddress="192.0.2.55"} 1.0' in result.content.decode()
-    assert "artifact=RawData.json" in caplog.text
+    assert "artifact=RawFastData.json" in caplog.text
+    assert "artifact=RawSlowData.json" in caplog.text
     assert "errno=EACCES" in caplog.text
     assert "secret-path" not in caplog.text
 
@@ -197,7 +213,7 @@ async def test_partial_fetch_failure_is_reported_without_losing_raw(monkeypatch,
     route.status = 404
     response, _ = await scrape()
     assert response.status_code == 200
-    captured = json.loads(raw_file(tmp_path).read_text())
+    captured = json.loads(raw_file(tmp_path, lane="slow").read_text())
     assert captured["responses"]
     assert sum(a["failed_requests"] for a in captured["attempts"]) > 0
     assert not captured["complete_target_snapshot"]
@@ -234,7 +250,7 @@ async def test_schema_resource_names_and_jsonpath(monkeypatch, tmp_path, legacy)
             return context, body, schema
         monkeypatch.setattr(cycle_callbacks, "bootstrap_and_select", select_legacy)
     await scrape()
-    data = json.loads(raw_file(tmp_path).read_text())
+    data = combined_capture(tmp_path)
     assert all("resource" in record for record in data["responses"])
     assert any(record["resource"] is None for record in data["responses"])
     for resource in ("Common", "MemoryDIMM", "Processor", "EthernetInterface", "ArrayController", "ArrayController.PhysicalDrive", "Thermal", "Power"):
@@ -260,3 +276,42 @@ async def test_schema_resource_names_and_jsonpath(monkeypatch, tmp_path, legacy)
     disabled, _ = await scrape("info")
     assert installed.call_log.calls == calls
     assert enabled.content == disabled.content
+
+
+@pytest.mark.anyio
+async def test_lane_completion_never_rewrites_other_artifact(monkeypatch, tmp_path):
+    # Initial cold cycles intentionally gate Slow on the first Fast result.
+    held_lane = "slow"
+    from redfish_collector.core.targets import cycle_callbacks
+    setup(monkeypatch, tmp_path)
+    entered, release, written = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    other = "slow" if held_lane == "fast" else "fast"
+    original_run = getattr(cycle_callbacks, f"run_{held_lane}_lane")
+    original_write = router._DEBUG_ARTIFACT_STORE.write
+
+    async def held(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        return await original_run(*args, **kwargs)
+
+    def record_write(server, config, filename, data, **kwargs):
+        result = original_write(server, config, filename, data, **kwargs)
+        if filename == raw_file(tmp_path, lane=other).name:
+            written.set()
+        return result
+
+    monkeypatch.setattr(cycle_callbacks, f"run_{held_lane}_lane", held)
+    monkeypatch.setattr(router._DEBUG_ARTIFACT_STORE, "write", record_write)
+    task = asyncio.create_task(scrape())
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        await asyncio.wait_for(written.wait(), 5)
+        path = raw_file(tmp_path, lane=other)
+        content, mtime = path.read_bytes(), path.stat().st_mtime_ns
+        assert not raw_file(tmp_path, lane=held_lane).exists()
+    finally:
+        release.set()
+        await asyncio.wait_for(task, 5)
+    assert path.read_bytes() == content
+    assert path.stat().st_mtime_ns == mtime
+    assert raw_file(tmp_path, lane=held_lane).exists()

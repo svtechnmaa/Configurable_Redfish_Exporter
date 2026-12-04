@@ -47,6 +47,7 @@ def test_minimal_profile_loads_with_every_default(tmp_path: Path) -> None:
     assert profile.tuning.target_concurrency == 8
     assert profile.tuning.fast.ttl_seconds == 30
     assert profile.tuning.fast.deadline_seconds == 15
+    assert profile.tuning.slow.refresh_interval_seconds == 600
     assert profile.tuning.slow.ttl_seconds == 900
     assert profile.tuning.slow.deadline_seconds == 90
     assert profile.tuning.cycle.max_duration_seconds == 180
@@ -421,3 +422,18 @@ class TestStartupWiringNotJustHelper:
         assert registry is prometheus_router._TARGET_REGISTRY
         assert registry.admission.max_parallel_targets == 50  # Tuning.MaxParallelTargets default
         assert shutdown_grace == 30.0  # Tuning.Shutdown.GraceSeconds default
+
+
+@pytest.mark.parametrize("interval", [1, 300, 600, 86400])
+def test_slow_refresh_interval_configuration(tmp_path, interval):
+    data = {**MINIMAL_VALID, "Tuning": {"Slow": {"RefreshIntervalSeconds": interval, "TTLSeconds": 30}}}
+    profile = load_profile(_write(tmp_path, "sample", data))
+    assert profile.tuning.slow.refresh_interval_seconds == interval
+    assert profile.tuning.slow.ttl_seconds == 30
+
+
+@pytest.mark.parametrize("interval", [0, -1, 86401, True, "600", 1.5])
+def test_invalid_slow_refresh_interval(tmp_path, interval):
+    data = {**MINIMAL_VALID, "Tuning": {"Slow": {"RefreshIntervalSeconds": interval}}}
+    with pytest.raises(ProfileValidationError):
+        load_profile(_write(tmp_path, "sample", data))

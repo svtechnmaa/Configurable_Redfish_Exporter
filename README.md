@@ -139,9 +139,9 @@ Other way you can connect to FastAPI doc WebUI:
 
 #### Debug a scrape
 Data collected from vendors uses different models, so the exporter converts it to the models defined in the schema.
-Two independent debug artifacts are available:
+Two independent debug settings control these artifacts:
 
-- `RawData.json`: security-redacted original JSON GET responses before schema mapping, with resource URIs, timestamps, cycle ID and lane-attempt outcomes. OEM fields, nested arrays and `@odata` metadata are preserved except authentication material.
+- `RawFastData.json` and `RawSlowData.json`: security-redacted original JSON GET responses before schema mapping, with resource URIs, timestamps, cycle ID and lane-attempt outcomes. OEM fields, nested arrays and `@odata` metadata are preserved except authentication material.
 - `NormalizedData.json`: the reconstructed canonical snapshot consumed by metric emission (the legacy `NewData` equivalent). It can combine usable Fast and Slow snapshots of different ages.
 
 Enable either or both flags and request `loglevel=debug`. Both flags default to `false`.
@@ -181,18 +181,19 @@ Enable either or both flags and request `loglevel=debug`. Both flags default to 
       --data-urlencode 'loglevel=debug'
     ```
 
-3. Read the artifacts. Both use the same directory; normalized output is written to `<RootDirectory>/<sha256 of "<server-ip>\0<config>">/NormalizedData.json`. The directory name is a hash, never the raw IP:
+3. Read the artifacts. All three files use the same directory; normalized output is written to `<RootDirectory>/<sha256 of "<server-ip>\0<config>">/NormalizedData.json`. The directory name is a hash, never the raw IP:
 
     ```bash
     docker exec exporter /bin/sh -c 'ls /tmp/redfish-data/*/NormalizedData.json'
 
     # compute the directory name for one target/config pair
     DIR=$(printf '%s\0%s' '<server-ip>' 'sample' | sha256sum | cut -d' ' -f1)
-    docker exec exporter /bin/sh -c "cat /tmp/redfish-data/$DIR/RawData.json"
+    docker exec exporter /bin/sh -c "cat /tmp/redfish-data/$DIR/RawFastData.json"
+    docker exec exporter /bin/sh -c "cat /tmp/redfish-data/$DIR/RawSlowData.json"
     docker exec exporter /bin/sh -c "cat /tmp/redfish-data/$DIR/NormalizedData.json"
     ```
 
-Each entry in `RawData.json.responses` includes `resource`, derived from the
+Each entry in either raw artifact's `responses` array includes `resource`, derived from the
 selected schema's execution context (v2 `Resources`/`Children`, or legacy
 `Metadata` component names). Nested paths use dots, for example:
 
@@ -225,7 +226,10 @@ only appears if that schema executes it.
 
 When an existing response is used by another resource (bootstrap System reuse
 or inline children), an additional attributed entry preserves the original
-`uri`, `body`, `collected_at`, `attempt` and `lane`. No new HTTP request occurs.
+`uri`, `body` and `collected_at`. Within a lane, `attempt` and `lane` also remain
+unchanged. For cross-lane bootstrap reuse, the entry belongs to the consuming
+lane/attempt and includes `source_lane` and `source_attempt` identifying the
+original fetch. No new HTTP request occurs.
 Inline children retain the **full original response**, not an extracted child
 object: for example, select `.body.Fans[*]` after filtering `Thermal.Fans`.
 Consequently, response-entry counts are not HTTP-request counts. These entries
@@ -235,13 +239,46 @@ Notes:
 - `loglevel` applies only to that request. It does **not** change the exporter's log verbosity. Logging is configured once at startup from `redfish_collector/logging/logging.yml`. To see `DEBUG` log lines, change the level there and restart.
 - Each flag independently enables its artifact. A request without `loglevel=debug` cannot start raw capture; an already opted-in cycle continues even if a normal scrape joins it.
 - Raw capture starts only when a debug request creates a refresh cycle. It observes existing GETs in both schema pipelines, including bootstrap, without additional requests or forced refreshes. A debug request joining a cycle started without debug does not enable capture retroactively.
-- Each lane attempt atomically rewrites `RawData.json` with the responses observed so far in that cycle. Slow may finish after the HTTP response; Fast-only/Slow-only refreshes contain only that cycle's traffic. Repeated URI requests remain separate entries. `attempts` records lane, attempt ID, status, failed request count and timestamps. A published lane can still have optional resource failures.
-- No raw response cache is kept. Whole-response cache hits and requests using cached lane snapshots leave the raw file unchanged. The file can therefore describe an older cycle: check `cycle_id`, `started_at`, `updated_at` and each response's `collected_at`. Expired snapshots trigger only the existing normal refresh policy.
+- Each lane attempt atomically rewrites only its own file (`RawFastData.json` or `RawSlowData.json`) with that lane's observations in the current cycle. A Fast refresh does not overwrite Slow data, or vice versa. Slow may finish after the HTTP response. Attempt IDs are local to each lane artifact. Repeated URI requests remain separate entries. `attempts` records lane, attempt ID, status, failed request count and timestamps. A published lane can still have optional resource failures.
+- No raw response cache is kept. Requests with no eligible refresh leave both raw files unchanged. A response-cache hit can trigger an eligible Slow refresh and update only its raw file if the new cycle opts into debug capture. The file can therefore describe an older cycle: check `cycle_id`, `started_at`, `updated_at` and each response's `collected_at`. Raw capture follows the normal demand-driven refresh policy described below.
 - `scope: observed_get_responses_only`, `contains_cached_responses: false` and `complete_target_snapshot: false` make the scope explicit. This is never a full BMC inventory or a claim that raw and normalized files cover identical generations. Failed/cancelled attempts can retain partial observations. `truncated` and `capture_errors` report capture limits/errors; `excluded_auth_responses` counts excluded session payloads.
-- Capture memory is bounded by the configured file budget plus temporary processing of one already size-limited response. Oversized collections retain a bounded prefix marked `truncated`; the store enforces the exact final file size and total-byte limit. Writes that fail leave the previous artifact intact unless ordinary eviction has removed it. At least two file slots and sufficient total bytes are needed to retain both artifacts.
+- Capture memory is bounded by one configured file budget per lane plus temporary response processing. Oversized collections retain a bounded prefix marked `truncated`; the store enforces the exact final file size and total-byte limit. Writes that fail leave the previous artifact intact unless ordinary eviction has removed it. At least three file slots and sufficient total bytes are needed to retain both raw artifacts and normalized output. Smaller limits may evict another lane's file under the unchanged storage policy. Legacy `RawData.json` files are no longer updated; previous-run files remain subject to operational cleanup.
 - Login/logout bodies and response headers are never captured. Authentication keys are recursively redacted, as are the active token, URL userinfo/query values and session resource identifiers. Session resource bodies are excluded. Files use mode `0600`; restrict access to the artifact volume, since hardware inventory and other non-authentication OEM data remain visible.
 - Retention cleanup runs on subsequent artifact writes, not on a timer. Existing store accounting is process-local and does not scan files from previous runs; manage old files operationally and keep roots separate between workers.
-- A failure to write the debug artifact is logged and never fails the scrape. Raw warnings identify `artifact=RawData.json`. The warning carries `event=debug_artifact_write_failed`, `errno` (e.g. `EACCES`) and `stage`, which tells you which directory is unwritable without logging the path:
+- A failure to write the debug artifact is logged and never fails the scrape. Raw warnings identify `artifact=RawFastData.json` or `artifact=RawSlowData.json`. The warning carries `event=debug_artifact_write_failed`, `errno` (e.g. `EACCES`) and `stage`, which tells you which directory is unwritable without logging the path:
   - `root_directory_path`: a component of `RootDirectory` itself is missing or unwritable.
   - `root_directory`: `RootDirectory` refused to create the hashed target directory.
   - `target_directory`: the hashed target directory exists but cannot be opened or written (e.g. left behind by another UID, or a shared volume with different ownership).
+
+
+#### Snapshot refresh and expiration
+
+Slow refresh eligibility is separate from snapshot expiration:
+
+```yaml
+Tuning:
+  Slow:
+    RefreshIntervalSeconds: 600
+    TTLSeconds: 900
+    DeadlineSeconds: 90
+```
+
+`RefreshIntervalSeconds` is a per-profile positive integer (1–86400), defaulting
+to 600 seconds since the last successful Slow publication. The next scrape at
+or after this age starts or joins a refresh, including on a response-cache hit.
+The previous snapshot remains usable while collection runs; successful
+publication replaces it and invalidates the response cache. Failed refreshes
+leave its contents and expiration unchanged. At 900 seconds (the default TTL)
+it reaches its freshness limit and is omitted once that limit is exceeded.
+Cold or expired snapshots are always eligible, even if a pre-existing custom
+TTL is shorter than the refresh interval. Set the interval below TTL with room
+for scrape spacing and collection time to benefit from refresh-ahead.
+
+There is no periodic polling: no scrape means no new refresh. Fast retains its
+existing demand-driven expiration policy, and Fast/Slow continue to share the
+existing cycle/session and priority dispatcher. Admission limits can defer a
+refresh; a still-valid cached response remains available. Refresh-ahead reduces
+component gaps but cannot prevent them if scrapes are too infrequent or
+collection fails until TTL expires. Missing/non-list component roots are logged
+once per distinct root per metric-emission invocation; affected metrics are
+still skipped.

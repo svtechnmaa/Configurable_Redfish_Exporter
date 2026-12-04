@@ -352,12 +352,17 @@ def make_run_lane(
     if raw_debug_store is None:
         return run_lane
 
-    capture = None
+    captures = {}
+    # Share only bounded, redacted provenance within this cycle. Fast can
+    # reuse a System response bootstrapped by Slow after dynamic attachment;
+    # response buffers, attempt metadata, limits and writes remain per lane.
+    sources = {}
 
     async def run_with_capture(context: TargetRefreshContext, lane: Lane) -> None:
-        nonlocal capture
-        if capture is None:
-            capture = RawCapture(raw_debug_store, target.key, context.cycle_id)
+        if lane not in captures:
+            captures[lane] = RawCapture(raw_debug_store, target.key, context.cycle_id, lane.value.lower())
+            captures[lane].sources = sources
+        capture = captures[lane]
         metadata = {"id": len(capture.attempts) + 1, "lane": lane.value.lower(),
                     "status": "running", "failed_requests": 0, "started_at": time.time()}
         was_truncated = capture.truncated

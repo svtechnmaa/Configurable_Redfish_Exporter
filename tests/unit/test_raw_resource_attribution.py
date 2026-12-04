@@ -18,7 +18,7 @@ from redfish_collector.core.schema.pipeline import _reuse_once_fetch
 @pytest.fixture
 def capture(tmp_path):
     store = DebugArtifactStore(str(tmp_path), write_raw_data=True)
-    capture = RawCapture(store, ("192.0.2.1", "sample"), "cycle")
+    capture = RawCapture(store, ("192.0.2.1", "sample"), "cycle", "slow")
     context = SimpleNamespace(is_live=lambda: True, token="test-secret")
     target = SimpleNamespace(active_cycle=context)
     observer = RawAttempt(capture, context, target, {"id": 1, "lane": "slow"})
@@ -45,7 +45,7 @@ async def execute(resource, fetch):
 
 def filtered(capture, name):
     capture.write()
-    artifact = next(Path(capture.store.root_directory).glob('*/RawData.json'))
+    artifact = next(Path(capture.store.root_directory).glob('*/RawSlowData.json'))
     data = json.loads(artifact.read_text())
     return [m.value for m in parse(f"$.responses[?(@.resource == '{name}')]").find(data)]
 

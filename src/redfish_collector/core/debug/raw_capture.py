@@ -54,6 +54,11 @@ def reuse_response(source, resource=None):
         name = _resource.get() if resource is None else resource
         record = {**source, "resource": _redact(name, observer.context.token)}
         if record["resource"] != source["resource"]:
+            if source["lane"] != observer.metadata["lane"]:
+                # This lane reused another lane's in-cycle response. Keep its
+                # origin explicit without referencing an absent local attempt.
+                record.update(source_lane=source["lane"], source_attempt=source["attempt"],
+                              lane=observer.metadata["lane"], attempt=observer.metadata["id"])
             observer.capture.add_response(record)
     except Exception as exc:
         observer.capture.capture_errors += 1
@@ -102,6 +107,7 @@ class RawCapture:
     store: DebugArtifactStore
     target_key: tuple[str, str]
     cycle_id: str
+    lane: str
     started_at: float = field(default_factory=time.time)
     responses: list = field(default_factory=list)
     attempts: list = field(default_factory=list)
@@ -115,11 +121,15 @@ class RawCapture:
     capture_errors: int = 0
     excluded_auth_responses: int = 0
 
+    @property
+    def filename(self) -> str:
+        return {"fast": "RawFastData.json", "slow": "RawSlowData.json"}[self.lane]
+
     def warn(self, exc: Exception) -> None:
         errno_name, stage = describe_write_failure(exc, *self.target_key)
         logger.warning(
-            "raw debug artifact failed (event=debug_artifact_write_failed, artifact=RawData.json, error=%s, errno=%s, stage=%s)",
-            type(exc).__name__, errno_name, stage,
+            "raw debug artifact failed (event=debug_artifact_write_failed, artifact=%s, error=%s, errno=%s, stage=%s)",
+            self.filename, type(exc).__name__, errno_name, stage,
         )
 
     def _document(self, updated_at: float) -> dict:
@@ -200,7 +210,7 @@ class RawCapture:
                 else:
                     break  # the store reports an envelope that cannot fit
             document["responses"] = self.responses
-            self.store.write(*self.target_key, "RawData.json", document)
+            self.store.write(*self.target_key, self.filename, document)
         except Exception as exc:
             self.warn(exc)
 

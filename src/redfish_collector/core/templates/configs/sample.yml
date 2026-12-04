@@ -25,7 +25,8 @@ Tuning:
     TTLSeconds: 30
     DeadlineSeconds: 15
   Slow:
-    TTLSeconds: 900
+    RefreshIntervalSeconds: 600   # refresh on the next scrape after this age
+    TTLSeconds: 900               # keep the previous snapshot usable until this age
     DeadlineSeconds: 90
   Cycle:
     MaxDurationSeconds: 180

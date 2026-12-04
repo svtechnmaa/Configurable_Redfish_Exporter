@@ -50,6 +50,16 @@ class LaneState:
         current = time.time() if now is None else now
         return (current - self.last_success_at) <= self.ttl_seconds
 
+    def is_refresh_due(self, interval_seconds: float, *, now: Optional[float] = None) -> bool:
+        """Refresh eligibility does not expire a still-usable snapshot.
+
+        Expiration always makes a refresh due, including profiles whose
+        existing TTL is shorter than the configured refresh interval.
+        """
+        current = time.time() if now is None else now
+        return (not self.is_usable(now=current)
+                or current - self.last_success_at >= interval_seconds)
+
     def published(self, snapshot: dict[str, Any], *, now: Optional[float] = None) -> "LaneState":
         """Returns a NEW `LaneState` — publication is always reference
         replacement, never in-place mutation of `self`."""
