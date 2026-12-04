@@ -131,10 +131,10 @@ class TestDebugArtifactPath:
 
     def test_relative_root_rejected(self, tmp_path: Path) -> None:
         with pytest.raises(ContainmentError):
-            resolve_debug_artifact_path("relative/root", "192.0.2.10", "sample", "RawData.json")
+            resolve_debug_artifact_path("relative/root", "192.0.2.10", "sample", "RawFastData.json")
 
     def test_valid_artifact_path_resolves_under_root(self, tmp_path: Path) -> None:
-        resolved = resolve_debug_artifact_path(tmp_path, "192.0.2.10", "sample", "RawData.json")
+        resolved = resolve_debug_artifact_path(tmp_path, "192.0.2.10", "sample", "RawFastData.json")
         assert tmp_path.resolve() in resolved.parents
 
     def test_traversal_in_filename_rejected(self, tmp_path: Path) -> None:

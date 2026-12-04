@@ -123,7 +123,7 @@ class TestDebugArtifactStoreProductionWiring:
         resp = client.get("/metrics", params={"serverAddress": "192.0.2.55", "config": "sample", "loglevel": "debug"})
         assert resp.status_code == 200
         target_dir = tmp_path / debug_artifact_dirname("192.0.2.55", "sample")
-        raw = json.loads((target_dir / "RawData.json").read_text())
+        raw = json.loads((target_dir / "RawFastData.json").read_text())
         assert raw["responses"]
         assert raw["complete_target_snapshot"] is False
         assert not (target_dir / "NormalizedData.json").exists()

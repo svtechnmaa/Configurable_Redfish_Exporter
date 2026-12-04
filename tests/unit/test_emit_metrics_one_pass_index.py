@@ -81,3 +81,19 @@ def test_emitted_output_is_byte_identical_regardless_of_hoisted_index(monkeypatc
     for i in range(12):
         name = f"PhysicalServer_test_metric_{i}"
         assert body.count(name.encode()) >= 2, f"{name} did not emit for both Processor members"
+
+
+def test_missing_root_warning_once_per_distinct_root_per_invocation(caplog):
+    import logging
+    metrics = [dict(metric, Datapoint="MemoryDIMM" if i % 2 else "Processor")
+               for i, metric in enumerate(_METRICS_CONFIG)]
+    for invocation in range(2):
+        registry = CollectorRegistry()
+        prometheus_router._emit_metrics(registry, {}, {"Common": [{"Id": "1"}]}, "192.0.2.51", metrics)
+        warnings = [r for r in caplog.records if "Data point root is not a list" in r.message]
+        assert len(warnings) == 2 * (invocation + 1)
+        assert all(r.levelno == logging.WARNING for r in warnings)
+        for root in ("MemoryDIMM", "Processor"):
+            assert sum(r.message == f"[192.0.2.51] Data point root is not a list: {root}"
+                       for r in warnings) == invocation + 1
+        assert not any(sample for family in registry.collect() for sample in family.samples)

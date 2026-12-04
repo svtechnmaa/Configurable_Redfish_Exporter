@@ -9,7 +9,7 @@ from redfish_collector.core.debug.raw_capture import RawAttempt, RawCapture, _re
 
 def observer(tmp_path, **bounds):
     store = DebugArtifactStore(root_directory=str(tmp_path), write_raw_data=True, **bounds)
-    capture = RawCapture(store, ("192.0.2.1", "sample"), "cycle")
+    capture = RawCapture(store, ("192.0.2.1", "sample"), "cycle", "fast")
     context = SimpleNamespace(is_live=lambda: True)
     target = SimpleNamespace(active_cycle=context)
     return RawAttempt(capture, context, target, {"id": 1, "lane": "fast"})
@@ -65,7 +65,7 @@ def test_capture_size_limit_is_explicit_and_bounded(tmp_path):
     assert attempt.capture.truncated
     assert not attempt.capture.responses
     attempt.capture.write()
-    artifact = next(tmp_path.glob("*/RawData.json"))
+    artifact = next(tmp_path.glob("*/RawFastData.json"))
     assert artifact.stat().st_size <= 4096
     assert json.loads(artifact.read_text())["truncated"]
 
@@ -75,7 +75,7 @@ def test_unserializable_body_never_escapes(tmp_path, caplog):
     observe(attempt, {"bad": object()})
     assert attempt.capture.capture_errors == 1
     assert "error=TypeError" in caplog.text
-    assert "artifact=RawData.json" in caplog.text
+    assert "artifact=RawFastData.json" in caplog.text
 
 
 def test_session_payload_excluded_and_session_links_redacted(tmp_path):
@@ -90,7 +90,7 @@ def test_total_storage_limit_rejects_single_oversized_file(tmp_path):
     store = DebugArtifactStore(root_directory=str(tmp_path), write_raw_data=True,
                                max_total_bytes=20, max_file_bytes=1000)
     with pytest.raises(DebugArtifactError, match="MaxTotalBytes"):
-        store.write("192.0.2.1", "sample", "RawData.json", {"value": "x" * 50})
+        store.write("192.0.2.1", "sample", "RawFastData.json", {"value": "x" * 50})
     assert not list(tmp_path.iterdir())
 
 
@@ -98,7 +98,7 @@ def test_raw_file_uses_existing_retention(tmp_path):
     attempt = observer(tmp_path, retention_seconds=60)
     observe(attempt, {"a": 1})
     attempt.capture.write()
-    path = next(tmp_path.glob("*/RawData.json"))
+    path = next(tmp_path.glob("*/RawFastData.json"))
     attempt.capture.store.write("192.0.2.2", "sample", "NormalizedData.json", {},
                                 now=attempt.capture.started_at + 61)
     assert not path.exists()
@@ -131,7 +131,7 @@ def test_minimum_file_limit_retains_tiny_response_and_completed_attempt(tmp_path
     metadata.update(status="failed_or_cancelled", failed_requests=123456789,
                     finished_at=1700000001.1234567)
     attempt.capture.write()
-    artifact = next(tmp_path.glob("*/RawData.json"))
+    artifact = next(tmp_path.glob("*/RawFastData.json"))
     assert artifact.stat().st_size <= 1024
     data = json.loads(artifact.read_text())
     assert data["responses"][0]["body"] == {"Oem": {"label": "温度", "value": 1}}
@@ -156,7 +156,7 @@ def test_many_attempts_reserve_metadata_before_accepting_it(tmp_path, caplog):
             metadata.update(status="failed_or_cancelled", failed_requests=99999999,
                             finished_at=1700000001.1234567)
         capture.write()
-        artifact = next(tmp_path.glob("*/RawData.json"))
+        artifact = next(tmp_path.glob("*/RawFastData.json"))
         assert artifact.stat().st_size <= 1024
     data = json.loads(artifact.read_text())
     assert 1 < accepted < 32
@@ -179,7 +179,7 @@ def test_simultaneous_attempts_reserve_completion_before_responses(tmp_path, cap
         metadata.update(status="failed_or_cancelled", finished_at=1700000001.1234567,
                         failed_requests=10**20 - 1)
     capture.write()
-    artifact = next(tmp_path.glob("*/RawData.json"))
+    artifact = next(tmp_path.glob("*/RawFastData.json"))
     assert artifact.stat().st_size <= 1024
     data = json.loads(artifact.read_text())
     assert data["attempts"] == attempts
@@ -205,7 +205,7 @@ def test_get_response_url_fragments_are_absent_from_written_artifact(tmp_path, v
     body = {"Oem": {"Links": [value]}}
     observe(attempt, body, url="/redfish/v1/Systems/1#request-credential")
     attempt.capture.write()
-    artifact = next(tmp_path.glob("*/RawData.json")).read_text()
+    artifact = next(tmp_path.glob("*/RawFastData.json")).read_text()
     record = json.loads(artifact)["responses"][0]
     assert record["body"]["Oem"]["Links"] == [expected]
     assert record["uri"] == "/redfish/v1/Systems/1"
@@ -255,6 +255,6 @@ async def test_active_get_cancellation_is_not_counted_as_request_failure(tmp_pat
         active_capture.reset(token)
     assert not semaphore.locked()
     attempt.capture.write()
-    artifact = json.loads(next(tmp_path.glob("*/RawData.json")).read_text())
+    artifact = json.loads(next(tmp_path.glob("*/RawFastData.json")).read_text())
     assert artifact["attempts"][0]["failed_requests"] == (0 if failure is None else 1)
     assert artifact["responses"] == []

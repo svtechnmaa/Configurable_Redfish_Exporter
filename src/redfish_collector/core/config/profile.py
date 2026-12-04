@@ -33,6 +33,7 @@ class FastTuning:
 
 @dataclass(frozen=True)
 class SlowTuning:
+    refresh_interval_seconds: int = 600
     ttl_seconds: int = 900
     deadline_seconds: int = 90
 
@@ -179,6 +180,7 @@ _SECTIONS: dict[str, tuple[str, type, dict[str, tuple[str, tuple[float, float]]]
         "DeadlineSeconds": ("deadline_seconds", (1, 300)),
     }),
     "Slow": ("slow", SlowTuning, {
+        "RefreshIntervalSeconds": ("refresh_interval_seconds", (1, 86400)),
         "TTLSeconds": ("ttl_seconds", (30, 86400)),
         "DeadlineSeconds": ("deadline_seconds", (5, 1800)),
     }),

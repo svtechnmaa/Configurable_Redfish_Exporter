@@ -193,3 +193,51 @@ class TestTargetLifecycle:
         target = Target(key=("192.0.2.10", "sample"), last_activity=0.0)
         target.touch(now=12345.0)
         assert target.last_activity == 12345.0
+
+
+class TestRefreshEligibility:
+    def test_refresh_ahead_preserves_snapshot_until_expiration(self):
+        lane = SlowLaneState().published({"MemoryDIMM": [{"Id": "DIMM1"}]}, now=1000)
+        assert not lane.is_refresh_due(600, now=1599)
+        assert lane.is_refresh_due(600, now=1600)
+        assert lane.is_usable(now=1600)
+        failed = lane.failed("refresh failed")
+        assert failed.snapshot is lane.snapshot
+        assert failed.generation == lane.generation
+        assert failed.is_usable(now=1900)
+        assert not failed.is_usable(now=1901)
+        assert failed.is_refresh_due(600, now=1901)
+
+    def test_cold_and_short_ttl_are_due_without_waiting_for_interval(self):
+        assert SlowLaneState().is_refresh_due(600, now=0)
+        lane = SlowLaneState(ttl_seconds=30).published({}, now=1000)
+        assert lane.is_refresh_due(600, now=1031)
+
+
+class TestRefreshFailureRetryDelay:
+    def test_delay_boundary_and_failure_preserves_freshness(self):
+        lane = SlowLaneState().published({"MemoryDIMM": []}, now=1000)
+        failed = lane.failed("fixture failure", now=1120)
+        assert failed.last_failure_at == 1120
+        assert lane.last_failure_at is None
+        assert failed.snapshot is lane.snapshot
+        assert failed.last_success_at == 1000
+        assert failed.generation == lane.generation
+        assert not failed.is_refresh_due(120, now=1120)
+        assert not failed.is_refresh_due(120, now=1239)
+        assert failed.is_refresh_due(120, now=1240)
+        assert failed.is_usable(now=1240)
+
+    def test_expiration_overrides_retry_delay_without_extending_ttl(self):
+        failed = SlowLaneState().published({}, now=1000).failed("failure", now=1899)
+        assert not failed.is_refresh_due(600, now=1900)
+        assert failed.is_refresh_due(600, now=1901)
+        assert not failed.is_usable(now=1901)
+        assert SlowLaneState().failed("cold failure", now=1000).is_refresh_due(600, now=1001)
+
+    def test_success_clears_failure_delay(self):
+        recovered = SlowLaneState().published({}, now=1000).failed("failure", now=1120).published({}, now=1130)
+        assert recovered.last_failure_at is None
+        assert recovered.last_error is None
+        assert not recovered.is_refresh_due(120, now=1249)
+        assert recovered.is_refresh_due(120, now=1250)
