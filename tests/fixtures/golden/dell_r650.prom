@@ -9,22 +9,47 @@ PhysicalServer_State{BiosVersion="2.10.2",HostName="fixture-dell-r650",Indicator
 PhysicalServer_Health{BiosVersion="2.10.2",HostName="fixture-dell-r650",IndicatorLED="Unknown",Manufacturer="Dell Inc.",Model="PowerEdge R650",SKU="SKU-DELL-0001",SerialNumber="SN-DELL-0001",ServerAddress="192.0.2.20",TotalSystemMemoryGiB="128"} 0.0
 # HELP PhysicalServer_PhysicalDriveStatus physical server metal drive status
 # TYPE PhysicalServer_PhysicalDriveStatus gauge
-PhysicalServer_PhysicalDriveStatus{BlockSizeBytes="512",CapacityB="Unknown",CapacityGB="Unknown",HostName="fixture-dell-r650",MediaType="SSD",Model="FIXTURE-DELL-SSD-960",SerialNumber="SN-DRV-0002",ServerAddress="192.0.2.20"} 0.0
+PhysicalServer_PhysicalDriveStatus{BlockSizeBytes="512",CapacityB="960000000000",CapacityGB="Unknown",HostName="fixture-dell-r650",MediaType="SSD",Model="FIXTURE-DELL-SSD-960",SerialNumber="SN-DRV-0002",ServerAddress="192.0.2.20"} 0.0
 # HELP PhysicalServer_PhysicalDriveHealth physical server metal drive health
 # TYPE PhysicalServer_PhysicalDriveHealth gauge
-PhysicalServer_PhysicalDriveHealth{BlockSizeBytes="512",CapacityB="Unknown",CapacityGB="Unknown",HostName="fixture-dell-r650",MediaType="SSD",Model="FIXTURE-DELL-SSD-960",SerialNumber="SN-DRV-0002",ServerAddress="192.0.2.20"} 0.0
+PhysicalServer_PhysicalDriveHealth{BlockSizeBytes="512",CapacityB="960000000000",CapacityGB="Unknown",HostName="fixture-dell-r650",MediaType="SSD",Model="FIXTURE-DELL-SSD-960",SerialNumber="SN-DRV-0002",ServerAddress="192.0.2.20"} 0.0
 # HELP PhysicalServer_MemoryDIMMStatus physical server memory dimm status
 # TYPE PhysicalServer_MemoryDIMMStatus gauge
 PhysicalServer_MemoryDIMMStatus{CapacityMiB="16384",DeviceLocator="DIMM A1",ErrorCorrection="MultiBitECC",HostName="fixture-dell-r650",Manufacturer="Unknown",MemoryType="DRAM",SerialNumber="Unknown",ServerAddress="192.0.2.20"} 0.0
 # HELP PhysicalServer_MemoryDIMMHealth physical server memory dimm health
 # TYPE PhysicalServer_MemoryDIMMHealth gauge
 PhysicalServer_MemoryDIMMHealth{CapacityMiB="16384",DeviceLocator="DIMM A1",ErrorCorrection="MultiBitECC",HostName="fixture-dell-r650",Manufacturer="Unknown",MemoryType="DRAM",SerialNumber="Unknown",ServerAddress="192.0.2.20"} 0.0
-# HELP PhysicalServer_EthernetInterfaceStatus physical server interface network status
-# TYPE PhysicalServer_EthernetInterfaceStatus gauge
-PhysicalServer_EthernetInterfaceStatus{HostName="fixture-dell-r650",MACAddress="02:00:00:00:00:02",ServerAddress="192.0.2.20",SpeedMbps="1000"} 0.0
-# HELP PhysicalServer_EthernetInterfaceHealth physical server interface network health
-# TYPE PhysicalServer_EthernetInterfaceHealth gauge
-PhysicalServer_EthernetInterfaceHealth{HostName="fixture-dell-r650",MACAddress="02:00:00:00:00:02",ServerAddress="192.0.2.20",SpeedMbps="1000"} 0.0
+# HELP PhysicalServer_StorageHealth physical storage controller health
+# TYPE PhysicalServer_StorageHealth gauge
+PhysicalServer_StorageHealth{HostName="fixture-dell-r650",Id="RAID.Integrated.1-1",Model="PERC H755",SerialNumber="SN-RAID-0001",ServerAddress="192.0.2.20",URI="/redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1"} 0.0
+# HELP PhysicalServer_LogicalVolumeHealth logical volume health
+# TYPE PhysicalServer_LogicalVolumeHealth gauge
+PhysicalServer_LogicalVolumeHealth{HostName="fixture-dell-r650",Id="Disk.Virtual.0",RAIDType="RAID1",ServerAddress="192.0.2.20",URI="/redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Volumes/Disk.Virtual.0"} 0.0
+# HELP PhysicalServer_NetworkAdapterHealth physical network adapter health
+# TYPE PhysicalServer_NetworkAdapterHealth gauge
+PhysicalServer_NetworkAdapterHealth{FirmwareVersion="1.0.0",HostName="fixture-dell-r650",Id="NIC.Integrated.1",Name="Network Adapter 1",ServerAddress="192.0.2.20",URI="/redfish/v1/Chassis/System.Embedded.1/NetworkAdapters/NIC.Integrated.1"} 0.0
+# HELP PhysicalServer_StorageStatus physical storage controller status
+# TYPE PhysicalServer_StorageStatus gauge
+PhysicalServer_StorageStatus{HostName="fixture-dell-r650",Id="RAID.Integrated.1-1",Model="PERC H755",SerialNumber="SN-RAID-0001",ServerAddress="192.0.2.20",URI="/redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1"} 0.0
+# HELP PhysicalServer_LogicalVolumeStatus logical volume status
+# TYPE PhysicalServer_LogicalVolumeStatus gauge
+PhysicalServer_LogicalVolumeStatus{HostName="fixture-dell-r650",Id="Disk.Virtual.0",RAIDType="RAID1",ServerAddress="192.0.2.20",URI="/redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Volumes/Disk.Virtual.0"} 0.0
+# HELP PhysicalServer_NetworkAdapterStatus physical network adapter status
+# TYPE PhysicalServer_NetworkAdapterStatus gauge
+PhysicalServer_NetworkAdapterStatus{FirmwareVersion="1.0.0",HostName="fixture-dell-r650",Id="NIC.Integrated.1",Name="Network Adapter 1",ServerAddress="192.0.2.20",URI="/redfish/v1/Chassis/System.Embedded.1/NetworkAdapters/NIC.Integrated.1"} 0.0
+# HELP PhysicalServer_LogicalVolumeCapacityBytes logical volume capacity in bytes
+# TYPE PhysicalServer_LogicalVolumeCapacityBytes gauge
+PhysicalServer_LogicalVolumeCapacityBytes{HostName="fixture-dell-r650",Id="Disk.Virtual.0",RAIDType="RAID1",ServerAddress="192.0.2.20",URI="/redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Volumes/Disk.Virtual.0"} 7.99999999999e+11
+# HELP PhysicalServer_NetworkPortStatus physical network port Status
+# TYPE PhysicalServer_NetworkPortStatus gauge
+# HELP PhysicalServer_NetworkPortHealth physical network port Health
+# TYPE PhysicalServer_NetworkPortHealth gauge
+# HELP PhysicalServer_NetworkPortLinkStatus physical network port LinkStatus
+# TYPE PhysicalServer_NetworkPortLinkStatus gauge
+PhysicalServer_NetworkPortLinkStatus{HostName="fixture-dell-r650",Id="NIC.Integrated.1-1",MACAddress="02:00:00:00:20:50",ServerAddress="192.0.2.20",URI="/redfish/v1/Chassis/System.Embedded.1/NetworkAdapters/NIC.Integrated.1/NetworkPorts/NIC.Integrated.1-1"} 0.0
+# HELP PhysicalServer_NetworkPortSpeedMbps physical network port SpeedMbps
+# TYPE PhysicalServer_NetworkPortSpeedMbps gauge
+PhysicalServer_NetworkPortSpeedMbps{HostName="fixture-dell-r650",Id="NIC.Integrated.1-1",MACAddress="02:00:00:00:20:50",ServerAddress="192.0.2.20",URI="/redfish/v1/Chassis/System.Embedded.1/NetworkAdapters/NIC.Integrated.1/NetworkPorts/NIC.Integrated.1-1"} 10000.0
 # HELP PhysicalServer_processorStatus physical server processor status
 # TYPE PhysicalServer_processorStatus gauge
 PhysicalServer_processorStatus{HostName="fixture-dell-r650",InstructionSet="x86-64",Manufacturer="Fixture Silicon",MaxSpeedMHz="2600",Model="Fixture Xeon Model",ServerAddress="192.0.2.20",Socket="CPU.Socket.1",TotalCores="24",TotalThreads="48"} 0.0

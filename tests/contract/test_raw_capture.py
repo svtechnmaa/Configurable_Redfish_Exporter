@@ -253,7 +253,11 @@ async def test_schema_resource_names_and_jsonpath(monkeypatch, tmp_path, legacy)
     data = combined_capture(tmp_path)
     assert all("resource" in record for record in data["responses"])
     assert any(record["resource"] is None for record in data["responses"])
-    for resource in ("Common", "MemoryDIMM", "Processor", "EthernetInterface", "ArrayController", "ArrayController.PhysicalDrive", "Thermal", "Power"):
+    if legacy:
+        storage_network = ("EthernetInterface", "ArrayController", "ArrayController.PhysicalDrive")
+    else:  # canonical names since PR #44 (issue #43)
+        storage_network = ("NetworkAdapter", "Storage", "Storage.PhysicalDrive", "Storage.LogicalVolume")
+    for resource in ("Common", "MemoryDIMM", "Processor", *storage_network, "Thermal", "Power"):
         matches = parse(f"$.responses[?(@.resource == '{resource}')].body").find(data)
         assert matches, resource
     assert parse("$.responses[?(@.resource == 'MemoryDIMM')].body.CapacityMiB").find(data)

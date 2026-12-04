@@ -257,6 +257,11 @@ def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metr
                         warned_roots.add(elements[0])
                     continue
                 for memberID in idList:
+                    # jsonpath-ng 1.8.0 wraps full_path in parens, e.g.
+                    # '((Storage.[0]).Id)'. Strip them (as dataReconstructor
+                    # does) so both the lineage match and the derived
+                    # '<record>.<field>' paths below use 'Storage.[0].Id'.
+                    memberID = memberID.replace('(', '').replace(')', '')
                     # Match exact canonical record lineage, not substrings or descendants.
                     datapoint = '.'.join(elements[:-1] if elements[-1] == 'Id' else elements)
                     record_path = re.sub(r'\[\d+\]', '', memberID).replace('..', '.').strip('.')

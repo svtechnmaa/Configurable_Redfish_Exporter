@@ -344,7 +344,14 @@ class TestSelfObservabilityNamingNoCollision:
             "PhysicalServer_Query", "PhysicalServer_State", "PhysicalServer_Health",
             "PhysicalServer_PhysicalDriveStatus", "PhysicalServer_PhysicalDriveHealth",
             "PhysicalServer_MemoryDIMMStatus", "PhysicalServer_MemoryDIMMHealth",
-            "PhysicalServer_EthernetInterfaceStatus", "PhysicalServer_EthernetInterfaceHealth",
+            # PR #44 (issue #43): EthernetInterface* replaced by the canonical
+            # Storage / LogicalVolume / NetworkAdapter / NetworkPort families.
+            "PhysicalServer_StorageStatus", "PhysicalServer_StorageHealth",
+            "PhysicalServer_LogicalVolumeStatus", "PhysicalServer_LogicalVolumeHealth",
+            "PhysicalServer_LogicalVolumeCapacityBytes",
+            "PhysicalServer_NetworkAdapterStatus", "PhysicalServer_NetworkAdapterHealth",
+            "PhysicalServer_NetworkPortStatus", "PhysicalServer_NetworkPortHealth",
+            "PhysicalServer_NetworkPortLinkStatus", "PhysicalServer_NetworkPortSpeedMbps",
             "PhysicalServer_processorStatus", "PhysicalServer_processorHealth",
             "PhysicalServer_fanStatus", "PhysicalServer_fanReadingPercent",
             "PhysicalServer_temperatureReading", "PhysicalServer_powerSupplieStatus",

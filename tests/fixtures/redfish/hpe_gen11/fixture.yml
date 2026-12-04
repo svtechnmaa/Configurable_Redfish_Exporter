@@ -15,6 +15,13 @@ routes:
       Id: RootService
       Systems:
         "@odata.id": /redfish/v1/Systems
+      Chassis:
+        "@odata.id": /redfish/v1/Chassis
+
+  /redfish/v1/Chassis:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Chassis/1
 
   /redfish/v1/Systems:
     body:
@@ -69,6 +76,8 @@ routes:
   /redfish/v1/Systems/1/Storage/ArrayController-1:
     body:
       "@odata.id": /redfish/v1/Systems/1/Storage/ArrayController-1
+      Volumes:
+        "@odata.id": /redfish/v1/Systems/1/Storage/ArrayController-1/Volumes
       Id: ArrayController-1
       Name: HPE Smart Array Controller
       Model: HPE SR416i-a
@@ -164,6 +173,67 @@ routes:
       MACAddress: "02:00:00:00:00:01"
       SpeedMbps: 1000
       UefiDevicePath: "Fixture/NIC1"
+      Status:
+        State: Enabled
+        Health: OK
+
+  # Canonical Storage.LogicalVolume / NetworkAdapter.PhysicalPort routes
+  # (issue #43 / PR #44 schema standardization). Synthetic values only.
+  /redfish/v1/Systems/1/Storage/ArrayController-1/Volumes:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/Storage/ArrayController-1/Volumes/1
+
+  /redfish/v1/Systems/1/Storage/ArrayController-1/Volumes/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/Storage/ArrayController-1/Volumes/1
+      Id: "1"
+      Name: Logical Volume 1
+      RAIDType: RAID1
+      CapacityBytes: 799999999999
+      Links:
+        Drives:
+          - "@odata.id": /redfish/v1/Systems/1/Storage/ArrayController-1/Drives/1
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Chassis/1/NetworkAdapters:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Chassis/1/NetworkAdapters/DA000000
+
+  /redfish/v1/Chassis/1/NetworkAdapters/DA000000:
+    body:
+      "@odata.id": /redfish/v1/Chassis/1/NetworkAdapters/DA000000
+      Id: DA000000
+      Name: Network Adapter 1
+      Model: HPE Ethernet 10Gb 2-port
+      Manufacturer: HPE
+      SerialNumber: SN-NA-0001
+      PartNumber: PN-NA-0001
+      Controllers:
+        - FirmwarePackageVersion: "1.0.0"
+      Ports:
+        "@odata.id": /redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1
+
+  /redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1:
+    body:
+      "@odata.id": /redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1
+      Id: "1"
+      Name: Port 1
+      AssociatedNetworkAddresses:
+        - "02:00:00:00:10:01"
+      CurrentLinkSpeedMbps: 10000
+      LinkStatus: Up
       Status:
         State: Enabled
         Health: OK
