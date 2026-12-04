@@ -307,7 +307,7 @@ Metrics:
   - Name: PhysicalServer_powerSupplieStatus
     Description: 'physical server power supplie status'
     Type: Gauge
-    Label: ["ServerAddress","HostName","Model","LineInputVoltage","LineInputVoltageType","PowerSupplyType","PowerOutputWatts","PowerCapacityWatts","Manufacturer","SerialNumber"]
+    Label: ["ServerAddress","HostName","Model","LineInputVoltageType","PowerSupplyType","PowerOutputWatts","PowerCapacityWatts","Manufacturer","SerialNumber"]
     Datapoint: Power.PowerSupplies
     Result: State
     StatusCode:
@@ -321,7 +321,7 @@ Metrics:
   - Name: PhysicalServer_LastPowerOutputWatts
     Description: 'physical server power supplie status'
     Type: Gauge
-    Label: ["ServerAddress","HostName","Model","LineInputVoltage","LineInputVoltageType","PowerSupplyType","PowerOutputWatts","PowerCapacityWatts","Manufacturer","SerialNumber"]
+    Label: ["ServerAddress","HostName","Model","LineInputVoltageType","PowerSupplyType","PowerOutputWatts","PowerCapacityWatts","Manufacturer","SerialNumber"]
     Datapoint: Power.PowerSupplies
     Result: LastPowerOutputWatts
   - Name: PhysicalServer_CPUUtilizationPercent
