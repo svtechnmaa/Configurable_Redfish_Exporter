@@ -63,6 +63,8 @@ routes:
   /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1:
     body:
       "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1
+      Volumes:
+        "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Volumes
       Id: RAID.Integrated.1-1
       Name: PERC Controller
       AdapterType: SAS
@@ -158,6 +160,67 @@ routes:
       MACAddress: "02:00:00:00:00:05"
       SpeedMbps: 1000
       UefiDevicePath: "Fixture/NIC1"
+      Status:
+        State: Enabled
+        Health: OK
+
+  # Canonical Storage.LogicalVolume / NetworkAdapter.PhysicalPort routes
+  # (issue #43 / PR #44 schema standardization). Synthetic values only.
+  /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Volumes:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Volumes/Disk.Virtual.0
+
+  /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Volumes/Disk.Virtual.0:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Volumes/Disk.Virtual.0
+      Id: Disk.Virtual.0
+      Name: Virtual Disk 0
+      RAIDType: RAID1
+      CapacityBytes: 799999999999
+      Links:
+        Drives:
+          - "@odata.id": /redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Drives/Disk.Bay.0
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/System.Embedded.1/NetworkAdapters:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/NetworkAdapters/NIC.Integrated.1
+
+  /redfish/v1/Systems/System.Embedded.1/NetworkAdapters/NIC.Integrated.1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/NetworkAdapters/NIC.Integrated.1
+      Id: NIC.Integrated.1
+      Name: Network Adapter 1
+      Model: Broadcom Adv. Dual 10GbE
+      Manufacturer: Broadcom Inc. and subsidiaries
+      SerialNumber: SN-NA-0001
+      PartNumber: PN-NA-0001
+      Controllers:
+        - FirmwarePackageVersion: "1.0.0"
+      NetworkPorts:
+        "@odata.id": /redfish/v1/Systems/System.Embedded.1/NetworkAdapters/NIC.Integrated.1/NetworkPorts
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/System.Embedded.1/NetworkAdapters/NIC.Integrated.1/NetworkPorts:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/System.Embedded.1/NetworkAdapters/NIC.Integrated.1/NetworkPorts/NIC.Integrated.1-1
+
+  /redfish/v1/Systems/System.Embedded.1/NetworkAdapters/NIC.Integrated.1/NetworkPorts/NIC.Integrated.1-1:
+    body:
+      "@odata.id": /redfish/v1/Systems/System.Embedded.1/NetworkAdapters/NIC.Integrated.1/NetworkPorts/NIC.Integrated.1-1
+      Id: "NIC.Integrated.1-1"
+      Name: Port NIC.Integrated.1-1
+      AssociatedNetworkAddresses:
+        - "02:00:00:00:20:30"
+      CurrentLinkSpeedMbps: 10000
+      LinkStatus: Up
       Status:
         State: Enabled
         Health: OK

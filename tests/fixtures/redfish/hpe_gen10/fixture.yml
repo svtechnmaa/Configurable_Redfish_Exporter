@@ -183,6 +183,58 @@ routes:
         State: Enabled
         Health: OK
 
+  # Canonical Storage.LogicalVolume / NetworkAdapter.PhysicalPort routes
+  # (issue #43 / PR #44 schema standardization). Synthetic values only.
+  /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/LogicalDrives:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/LogicalDrives/1
+
+  /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/LogicalDrives/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/LogicalDrives/1
+      Id: "1"
+      Name: Logical Volume 1
+      Raid: 1
+      CapacityBytes: 799999999999
+      Links:
+        DataDrives:
+          - "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/DiskDrives/1
+      Status:
+        State: Enabled
+        Health: OK
+
+  /redfish/v1/Systems/1/BaseNetworkAdapters:
+    body:
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/BaseNetworkAdapters/1
+
+  /redfish/v1/Systems/1/BaseNetworkAdapters/1:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/BaseNetworkAdapters/1
+      Id: "1"
+      Name: Network Adapter 1
+      Model: HPE Ethernet 1Gb 4-port 331i
+      Manufacturer: HPE
+      SerialNumber: SN-NA-0001
+      PartNumber: PN-NA-0001
+      Firmware:
+        Current:
+          VersionString: "1.0.0"
+      StructuredName: NIC.Slot.1.1
+      PhysicalPorts:
+        - Name: Port 1
+          MacAddress: "02:00:00:00:10:06"
+          SpeedMbps: 10000
+          FullDuplex: true
+          LinkStatus: LinkUp
+          Status:
+            State: Enabled
+            Health: OK
+      Status:
+        State: Enabled
+        Health: OK
+
   /redfish/v1/Systems/1/Processors:
     body:
       Members:

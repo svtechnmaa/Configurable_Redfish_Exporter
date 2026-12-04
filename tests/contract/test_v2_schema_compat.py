@@ -38,9 +38,50 @@ from fixture_transport import install_fixture_transport
 _INERT_EXTRA_KEYS = {"Power": {"Id", "Name"}}
 
 
+# PR #44 (issue #43) intentionally renamed/reshaped two components in every
+# shipped vendor schema: legacy `ArrayController` -> canonical `Storage`
+# (gaining URI/FirmwareVersion/CapacityBytes fields and a `LogicalVolume`
+# child), and legacy `EthernetInterface` -> canonical `NetworkAdapter` with
+# a `PhysicalPort` child (a different Redfish resource, so no field-level
+# mapping exists). Those two are therefore checked by
+# `_assert_canonical_storage_network` below instead of strict equality:
+# every legacy ArrayController / PhysicalDrive field must survive unchanged
+# in Storage (additions allowed), and NetworkAdapter must carry ports.
+_RENAMED_LEGACY_COMPONENTS = {"ArrayController", "EthernetInterface"}
+_CANONICAL_V2_COMPONENTS = {"Storage", "NetworkAdapter"}
+
+
+def _assert_record_preserves(v2_record: dict, legacy_record: dict, label: str) -> None:
+    for key, value in legacy_record.items():
+        assert key in v2_record, f"{label}: legacy field {key!r} missing from canonical record"
+        if key == "PhysicalDrive":
+            assert len(v2_record[key]) == len(value), f"{label}.PhysicalDrive count diverged"
+            for v2_drive, legacy_drive in zip(v2_record[key], value):
+                _assert_record_preserves(v2_drive, legacy_drive, f"{label}.PhysicalDrive")
+        else:
+            assert v2_record[key] == value, f"{label}: field {key!r} diverged"
+
+
+def _assert_canonical_storage_network(v2_collected: dict, legacy_collected: dict) -> None:
+    legacy_controllers = legacy_collected["ArrayController"]
+    v2_storage = v2_collected["Storage"]
+    assert len(v2_storage) == len(legacy_controllers)
+    for v2_record, legacy_record in zip(v2_storage, legacy_controllers):
+        _assert_record_preserves(v2_record, legacy_record, "Storage")
+    assert "ArrayController" not in v2_collected and "EthernetInterface" not in v2_collected
+    adapters = v2_collected["NetworkAdapter"]
+    assert adapters, "canonical NetworkAdapter expected non-empty"
+    assert all(adapter["PhysicalPort"] for adapter in adapters), "every NetworkAdapter expected to carry ports"
+    for port in (p for adapter in adapters for p in adapter["PhysicalPort"]):
+        assert port["MACAddress"], "PhysicalPort.MACAddress expected populated"
+
+
 def _assert_collected_data_equivalent(v2_collected: dict, legacy_collected: dict) -> None:
-    assert set(v2_collected) == set(legacy_collected)
+    assert set(v2_collected) - _CANONICAL_V2_COMPONENTS == set(legacy_collected) - _RENAMED_LEGACY_COMPONENTS
+    _assert_canonical_storage_network(v2_collected, legacy_collected)
     for component, legacy_records in legacy_collected.items():
+        if component in _RENAMED_LEGACY_COMPONENTS:
+            continue
         v2_records = v2_collected[component]
         ignored = _INERT_EXTRA_KEYS.get(component, set())
         if not ignored:

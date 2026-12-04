@@ -133,8 +133,9 @@ class TestHPEGen9EndToEndWithSeparateDiskDrivesFetch:
             "Id": "0", "Name": "Drive 0", "SerialNumber": "SN-DRIVE-0",
             "Status": {"State": "Enabled", "Health": "OK"},
         },
+        "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/LogicalDrives": {"Members": []},
         "/redfish/v1/Systems/1/Memory": {"Members": []},
-        "/redfish/v1/Systems/1/EthernetInterfaces": {"Members": []},
+        "/redfish/v1/Systems/1/NetworkAdapters": {"Members": []},
         "/redfish/v1/Systems/1/Processors": {"Members": []},
         "/redfish/v1/Chassis/1/Thermal": {"Id": "1", "Name": "Thermal", "Fans": [], "Temperatures": []},
         "/redfish/v1/Chassis/1/Power": {"Id": "1", "Name": "Power", "PowerSupplies": [], "PowerControl": []},
@@ -165,8 +166,8 @@ class TestHPEGen9EndToEndWithSeparateDiskDrivesFetch:
         slow = await collect_v2_target(
             common_schema, fetch=fetch, lane="slow", bootstrap_ctx=bootstrap_ctx, selected_schema=schema,
         )
-        assert slow["ArrayController"][0]["Model"] == "P408i-a"
-        drives = slow["ArrayController"][0]["PhysicalDrive"]
+        assert slow["Storage"][0]["Model"] == "P408i-a"
+        drives = slow["Storage"][0]["PhysicalDrive"]
         assert len(drives) == 1
         assert drives[0]["SerialNumber"] == "SN-DRIVE-0"
 
@@ -191,7 +192,7 @@ class TestDellR630EndToEndWithInlineDrives:
             "Drives": [{"Id": "Disk.Bay.0", "Name": "Drive 0", "SerialNumber": "SN-R630-DRIVE-0", "Status": {"State": "Enabled", "Health": "OK"}}],
         },
         "/redfish/v1/Systems/1/Memory": {"Members": []},
-        "/redfish/v1/Systems/1/EthernetInterfaces": {"Members": []},
+        "/redfish/v1/Systems/1/NetworkAdapters": {"Members": []},
         "/redfish/v1/Systems/1/Processors": {"Members": []},
         "/redfish/v1/Chassis/1/Thermal": {"Id": "1", "Name": "Thermal", "Fans": [], "Temperatures": []},
         "/redfish/v1/Chassis/1/Power": {"Id": "1", "Name": "Power", "PowerSupplies": [], "PowerControl": []},
@@ -217,8 +218,8 @@ class TestDellR630EndToEndWithInlineDrives:
         slow = await collect_v2_target(
             common_schema, fetch=fetch, lane="slow", bootstrap_ctx=bootstrap_ctx, selected_schema=schema,
         )
-        assert slow["ArrayController"][0]["Model"] == "PERC H730 Mini"
-        assert slow["ArrayController"][0]["Manufacturer"] == "Dell"
-        drives = slow["ArrayController"][0]["PhysicalDrive"]
+        assert slow["Storage"][0]["Model"] == "PERC H730 Mini"
+        assert slow["Storage"][0]["Manufacturer"] == "Dell"
+        drives = slow["Storage"][0]["PhysicalDrive"]
         assert len(drives) == 1
         assert drives[0]["SerialNumber"] == "SN-R630-DRIVE-0"

@@ -19,12 +19,37 @@ PhysicalServer_MemoryDIMMStatus{CapacityMiB="32768",DeviceLocator="PROC1_DIMM1",
 # HELP PhysicalServer_MemoryDIMMHealth physical server memory dimm health
 # TYPE PhysicalServer_MemoryDIMMHealth gauge
 PhysicalServer_MemoryDIMMHealth{CapacityMiB="32768",DeviceLocator="PROC1_DIMM1",ErrorCorrection="MultiBitECC",HostName="fixture-hpe-gen11",Manufacturer="Unknown",MemoryType="DRAM",SerialNumber="SN-DIMM-0001",ServerAddress="192.0.2.10"} 0.0
-# HELP PhysicalServer_EthernetInterfaceStatus physical server interface network status
-# TYPE PhysicalServer_EthernetInterfaceStatus gauge
-PhysicalServer_EthernetInterfaceStatus{HostName="fixture-hpe-gen11",MACAddress="02:00:00:00:00:01",ServerAddress="192.0.2.10",SpeedMbps="1000"} 0.0
-# HELP PhysicalServer_EthernetInterfaceHealth physical server interface network health
-# TYPE PhysicalServer_EthernetInterfaceHealth gauge
-PhysicalServer_EthernetInterfaceHealth{HostName="fixture-hpe-gen11",MACAddress="02:00:00:00:00:01",ServerAddress="192.0.2.10",SpeedMbps="1000"} 0.0
+# HELP PhysicalServer_StorageHealth physical storage controller health
+# TYPE PhysicalServer_StorageHealth gauge
+PhysicalServer_StorageHealth{HostName="fixture-hpe-gen11",Id="ArrayController-1",Model="HPE SR416i-a",SerialNumber="SN-AC-0001",ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1"} 0.0
+# HELP PhysicalServer_LogicalVolumeHealth logical volume health
+# TYPE PhysicalServer_LogicalVolumeHealth gauge
+PhysicalServer_LogicalVolumeHealth{HostName="fixture-hpe-gen11",Id="1",RAIDType="RAID1",ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1/Volumes/1"} 0.0
+# HELP PhysicalServer_NetworkAdapterHealth physical network adapter health
+# TYPE PhysicalServer_NetworkAdapterHealth gauge
+PhysicalServer_NetworkAdapterHealth{FirmwareVersion="1.0.0",HostName="fixture-hpe-gen11",Id="DA000000",Name="Network Adapter 1",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000"} 0.0
+# HELP PhysicalServer_StorageStatus physical storage controller status
+# TYPE PhysicalServer_StorageStatus gauge
+PhysicalServer_StorageStatus{HostName="fixture-hpe-gen11",Id="ArrayController-1",Model="HPE SR416i-a",SerialNumber="SN-AC-0001",ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1"} 0.0
+# HELP PhysicalServer_LogicalVolumeStatus logical volume status
+# TYPE PhysicalServer_LogicalVolumeStatus gauge
+PhysicalServer_LogicalVolumeStatus{HostName="fixture-hpe-gen11",Id="1",RAIDType="RAID1",ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1/Volumes/1"} 0.0
+# HELP PhysicalServer_NetworkAdapterStatus physical network adapter status
+# TYPE PhysicalServer_NetworkAdapterStatus gauge
+PhysicalServer_NetworkAdapterStatus{FirmwareVersion="1.0.0",HostName="fixture-hpe-gen11",Id="DA000000",Name="Network Adapter 1",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000"} 0.0
+# HELP PhysicalServer_LogicalVolumeCapacityBytes logical volume capacity in bytes
+# TYPE PhysicalServer_LogicalVolumeCapacityBytes gauge
+PhysicalServer_LogicalVolumeCapacityBytes{HostName="fixture-hpe-gen11",Id="1",RAIDType="RAID1",ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1/Volumes/1"} 7.99999999999e+11
+# HELP PhysicalServer_NetworkPortStatus physical network port Status
+# TYPE PhysicalServer_NetworkPortStatus gauge
+# HELP PhysicalServer_NetworkPortHealth physical network port Health
+# TYPE PhysicalServer_NetworkPortHealth gauge
+# HELP PhysicalServer_NetworkPortLinkStatus physical network port LinkStatus
+# TYPE PhysicalServer_NetworkPortLinkStatus gauge
+PhysicalServer_NetworkPortLinkStatus{HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 0.0
+# HELP PhysicalServer_NetworkPortSpeedMbps physical network port SpeedMbps
+# TYPE PhysicalServer_NetworkPortSpeedMbps gauge
+PhysicalServer_NetworkPortSpeedMbps{HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 10000.0
 # HELP PhysicalServer_processorStatus physical server processor status
 # TYPE PhysicalServer_processorStatus gauge
 PhysicalServer_processorStatus{HostName="fixture-hpe-gen11",InstructionSet="x86-64",Manufacturer="Fixture Silicon",MaxSpeedMHz="2400",Model="Fixture CPU Model",ServerAddress="192.0.2.10",Socket="Proc 1",TotalCores="32",TotalThreads="64"} 0.0
@@ -42,10 +67,10 @@ PhysicalServer_fanReadingPercent{HostName="fixture-hpe-gen11",Name="Fan 1",Serve
 PhysicalServer_temperatureReading{HostName="fixture-hpe-gen11",Name="CPU1 Temp",PhysicalContext="CPU",ServerAddress="192.0.2.10"} 45.0
 # HELP PhysicalServer_powerSupplieStatus physical server power supplie status
 # TYPE PhysicalServer_powerSupplieStatus gauge
-PhysicalServer_powerSupplieStatus{HostName="fixture-hpe-gen11",LineInputVoltage="220",LineInputVoltageType="AC220V",Manufacturer="Fixture Power Inc",Model="FIXTURE-PSU-800",PowerCapacityWatts="800",PowerOutputWatts="Unknown",PowerSupplyType="AC",SerialNumber="SN-PSU-0001",ServerAddress="192.0.2.10"} 0.0
+PhysicalServer_powerSupplieStatus{HostName="fixture-hpe-gen11",LineInputVoltageType="AC220V",Manufacturer="Fixture Power Inc",Model="FIXTURE-PSU-800",PowerCapacityWatts="800",PowerOutputWatts="Unknown",PowerSupplyType="AC",SerialNumber="SN-PSU-0001",ServerAddress="192.0.2.10"} 0.0
 # HELP PhysicalServer_LastPowerOutputWatts physical server power supplie status
 # TYPE PhysicalServer_LastPowerOutputWatts gauge
-PhysicalServer_LastPowerOutputWatts{HostName="fixture-hpe-gen11",LineInputVoltage="220",LineInputVoltageType="AC220V",Manufacturer="Fixture Power Inc",Model="FIXTURE-PSU-800",PowerCapacityWatts="800",PowerOutputWatts="Unknown",PowerSupplyType="AC",SerialNumber="SN-PSU-0001",ServerAddress="192.0.2.10"} 210.0
+PhysicalServer_LastPowerOutputWatts{HostName="fixture-hpe-gen11",LineInputVoltageType="AC220V",Manufacturer="Fixture Power Inc",Model="FIXTURE-PSU-800",PowerCapacityWatts="800",PowerOutputWatts="Unknown",PowerSupplyType="AC",SerialNumber="SN-PSU-0001",ServerAddress="192.0.2.10"} 210.0
 # HELP PhysicalServer_CPUUtilizationPercent physical server cpu utilization percent
 # TYPE PhysicalServer_CPUUtilizationPercent gauge
 PhysicalServer_CPUUtilizationPercent{HostName="fixture-hpe-gen11",ServerAddress="192.0.2.10"} 18.0

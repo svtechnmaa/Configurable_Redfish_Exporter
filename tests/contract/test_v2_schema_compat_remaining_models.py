@@ -46,10 +46,12 @@ already-migrated production schemas (not introduced by this test task, and
 out of scope to "fix" here — CLAUDE.md forbids editing
 `templates/schemas/*.yml` in this test-coverage-only task) — flagged
 explicitly rather than silently trimmed or hidden by the equivalence
-assertions below. Every OTHER component (Common, ArrayController including
-its PhysicalDrive child, MemoryDIMM, EthernetInterface, Processor, Thermal)
-is still asserted strictly field-for-field equal to legacy, exactly like
-`TestMigratedSchemasMatchGolden`.
+assertions below. Every OTHER component (Common, MemoryDIMM, Processor,
+Thermal) is still asserted strictly field-for-field equal to legacy, exactly
+like `TestMigratedSchemasMatchGolden`. Since PR #44 (issue #43), legacy
+ArrayController/EthernetInterface are canonical Storage/NetworkAdapter:
+Storage (incl. PhysicalDrive) must preserve every legacy field and value,
+NetworkAdapter must carry PhysicalPort records.
 """
 
 from __future__ import annotations
@@ -114,8 +116,46 @@ async def _run_v2(fixture_path: Path, host: str, monkeypatch: pytest.MonkeyPatch
 
 
 _STANDARD_COMPONENTS = [
-    "Common", "ArrayController", "MemoryDIMM", "EthernetInterface", "Processor", "Thermal",
+    "Common", "MemoryDIMM", "Processor", "Thermal",
 ]
+
+
+# PR #44 (issue #43) intentionally renamed/reshaped two components in every
+# shipped vendor schema: legacy `ArrayController` -> canonical `Storage`
+# (gaining URI/FirmwareVersion/CapacityBytes fields and a `LogicalVolume`
+# child), and legacy `EthernetInterface` -> canonical `NetworkAdapter` with
+# a `PhysicalPort` child (a different Redfish resource, so no field-level
+# mapping exists). Those two are therefore checked by
+# `_assert_canonical_storage_network` below instead of strict equality:
+# every legacy ArrayController / PhysicalDrive field must survive unchanged
+# in Storage (additions allowed), and NetworkAdapter must carry ports.
+_RENAMED_LEGACY_COMPONENTS = {"ArrayController", "EthernetInterface"}
+_CANONICAL_V2_COMPONENTS = {"Storage", "NetworkAdapter"}
+
+
+def _assert_record_preserves(v2_record: dict, legacy_record: dict, label: str) -> None:
+    for key, value in legacy_record.items():
+        assert key in v2_record, f"{label}: legacy field {key!r} missing from canonical record"
+        if key == "PhysicalDrive":
+            assert len(v2_record[key]) == len(value), f"{label}.PhysicalDrive count diverged"
+            for v2_drive, legacy_drive in zip(v2_record[key], value):
+                _assert_record_preserves(v2_drive, legacy_drive, f"{label}.PhysicalDrive")
+        else:
+            assert v2_record[key] == value, f"{label}: field {key!r} diverged"
+
+
+def _assert_canonical_storage_network(v2_collected: dict, legacy_collected: dict) -> None:
+    legacy_controllers = legacy_collected["ArrayController"]
+    v2_storage = v2_collected["Storage"]
+    assert len(v2_storage) == len(legacy_controllers)
+    for v2_record, legacy_record in zip(v2_storage, legacy_controllers):
+        _assert_record_preserves(v2_record, legacy_record, "Storage")
+    assert "ArrayController" not in v2_collected and "EthernetInterface" not in v2_collected
+    adapters = v2_collected["NetworkAdapter"]
+    assert adapters, "canonical NetworkAdapter expected non-empty"
+    assert all(adapter["PhysicalPort"] for adapter in adapters), "every NetworkAdapter expected to carry ports"
+    for port in (p for adapter in adapters for p in adapter["PhysicalPort"]):
+        assert port["MACAddress"], "PhysicalPort.MACAddress expected populated"
 
 
 class TestMigratedSchemasMatchGoldenRemainingModels:
@@ -130,6 +170,7 @@ class TestMigratedSchemasMatchGoldenRemainingModels:
         v2_collected = await _run_v2(fixture_path, "192.0.2.90", monkeypatch)
 
         _assert_components_equivalent(v2_collected, legacy_collected, _STANDARD_COMPONENTS)
+        _assert_canonical_storage_network(v2_collected, legacy_collected)
 
         # HPE quirk: the ArrayController member's URL leaf ("0") differs from
         # its own response body's Id ("ArrayController-1"), which is what the
@@ -137,7 +178,7 @@ class TestMigratedSchemasMatchGoldenRemainingModels:
         # not the URL segment. Assert directly against both, so a regression
         # to "derive the id from the URL" would fail loudly here.
         url_leaf = "0"
-        [array_controller] = v2_collected["ArrayController"]
+        [array_controller] = v2_collected["Storage"]
         assert array_controller["Id"] == "ArrayController-1"
         assert array_controller["Id"] != url_leaf
 
@@ -167,10 +208,11 @@ class TestMigratedSchemasMatchGoldenRemainingModels:
         v2_collected = await _run_v2(fixture_path, "192.0.2.91", monkeypatch)
 
         _assert_components_equivalent(v2_collected, legacy_collected, _STANDARD_COMPONENTS)
+        _assert_canonical_storage_network(v2_collected, legacy_collected)
 
         # Same HPE quirk as Gen10: URL leaf ("0") != response body Id.
         url_leaf = "0"
-        [array_controller] = v2_collected["ArrayController"]
+        [array_controller] = v2_collected["Storage"]
         assert array_controller["Id"] == "ArrayController-1"
         assert array_controller["Id"] != url_leaf
 
@@ -193,6 +235,7 @@ class TestMigratedSchemasMatchGoldenRemainingModels:
         v2_collected = await _run_v2(fixture_path, "192.0.2.92", monkeypatch)
 
         _assert_components_equivalent(v2_collected, legacy_collected, _STANDARD_COMPONENTS)
+        _assert_canonical_storage_network(v2_collected, legacy_collected)
 
         # Power: same documented v1 JSONPath bug as R650 ("$.Power.PowerSupplies
         # [*].MemberId", missing "[*]" after "Power") — legacy never emits a
@@ -212,6 +255,7 @@ class TestMigratedSchemasMatchGoldenRemainingModels:
         v2_collected = await _run_v2(fixture_path, "192.0.2.93", monkeypatch)
 
         _assert_components_equivalent(v2_collected, legacy_collected, _STANDARD_COMPONENTS)
+        _assert_canonical_storage_network(v2_collected, legacy_collected)
 
         assert "Power" not in legacy_collected
         assert "Power" in v2_collected
@@ -253,10 +297,10 @@ class TestR750V2OnlyStructural:
 
         # Slow lane: every resource DellPowerEdgeR750.yml declares.
         assert set(slow) == {
-            "ArrayController", "MemoryDIMM", "EthernetInterface", "Processor", "Thermal", "Power",
+            "Storage", "MemoryDIMM", "NetworkAdapter", "Processor", "Thermal", "Power",
         }
 
-        [controller] = collected["ArrayController"]
+        [controller] = collected["Storage"]
         assert controller["Id"] == "RAID.Integrated.1-1"
         assert controller["Model"] == "PERC H755"
         assert controller["Manufacturer"] == "Dell Inc."
@@ -268,9 +312,11 @@ class TestR750V2OnlyStructural:
         assert dimm["Id"] == "DIMM.Socket.A1"
         assert dimm["CapacityMiB"] == 65536
 
-        [nic] = collected["EthernetInterface"]
-        assert nic["Id"] == "NIC.Embedded.1-1-1"
-        assert nic["MACAddress"] == "02:00:00:00:00:04"
+        [adapter] = collected["NetworkAdapter"]
+        assert adapter["Id"] == "NIC.Integrated.1"
+        [port] = adapter["PhysicalPort"]
+        assert port["Id"] == "NIC.Integrated.1-1"
+        assert port["MACAddress"] == "02:00:00:00:20:75"
 
         [cpu] = collected["Processor"]
         assert cpu["Id"] == "CPU.Socket.1"
