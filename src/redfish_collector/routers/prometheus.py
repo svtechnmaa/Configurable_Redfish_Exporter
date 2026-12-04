@@ -257,7 +257,10 @@ def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metr
                         warned_roots.add(elements[0])
                     continue
                 for memberID in idList:
-                    if elements[-1] in memberID and elements[0] in memberID:
+                    # Match exact canonical record lineage, not substrings or descendants.
+                    datapoint = '.'.join(elements[:-1] if elements[-1] == 'Id' else elements)
+                    record_path = re.sub(r'\[\d+\]', '', memberID).replace('..', '.').strip('.')
+                    if record_path == datapoint + '.Id':
                         labelList = list()
                         for label in metric['Label']:
                             if label == 'ServerAddress':
@@ -265,7 +268,7 @@ def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metr
                             elif label == 'HostName':
                                 labelList.append(hostName)
                             else:
-                                newJSONPath = re.sub('Id', label, memberID)
+                                newJSONPath = memberID.rsplit('Id', 1)[0] + label
                                 result = jsonpathCollector(collectedData, newJSONPath)
                                 if result is not False:
                                     labelList.append(result[0])
@@ -278,7 +281,7 @@ def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metr
                                 logging.error("[%s] Can't find StatusCode, please check again!" % (serverAddress))
                                 continue
                             state = 'Status.' + metric['Result']
-                            newJSONPath = re.sub('Id', state, memberID)
+                            newJSONPath = memberID.rsplit('Id', 1)[0] + state
                             logging.debug("[%s] newJSONPath: %s" % (serverAddress, newJSONPath))
                             value = jsonpathCollector(collectedData, str(newJSONPath))
                             if value is False:
@@ -299,7 +302,7 @@ def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metr
                                     codeNumber = 999
                             componentMetrics[metric['Name']].labels(*labelList).set(float(codeNumber))
                         else:
-                            newJSONPath = re.sub('Id', metric['Result'], memberID)
+                            newJSONPath = memberID.rsplit('Id', 1)[0] + metric['Result']
                             value = jsonpathCollector(collectedData, str(newJSONPath))
                             if value is False:
                                 componentMetrics[metric['Name']].labels(*labelList).set(999)
