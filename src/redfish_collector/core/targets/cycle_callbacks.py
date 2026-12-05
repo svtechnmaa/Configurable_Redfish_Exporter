@@ -155,6 +155,7 @@ def make_run_lane(
                     target.component_lanes = {
                         name: "fast" if component.records_resource.split(".")[0] in schema.fast_resources else "slow"
                         for name, component in schema.components.items()
+                        if component.records_resource.split(".")[0] in schema.fast_resources + schema.slow_resources
                     }
                 elif isinstance(schema, LegacySchema):
                     target.component_lanes = {
