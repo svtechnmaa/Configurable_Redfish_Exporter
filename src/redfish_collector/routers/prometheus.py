@@ -288,14 +288,13 @@ def _log_fast_snapshot_unavailable(target, context, *, wait_status=None, error=N
                   json.dumps(fields, sort_keys=True), extra=fields)
 
 
-def _log_component_unavailable(root, collected, address, target, logged):
+def _log_component_unavailable(root, collected, address, target, context, logged):
     """Classify absent data using lane state; never inspect/log payload values."""
     lane_name = target.component_lanes.get(root) if target is not None else None
     reason = "malformed_component" if root in collected else "missing_component"
     level = logging.WARNING
     if root not in collected and lane_name is not None:
         state = getattr(target, lane_name)
-        context = target.active_cycle
         lane = Lane.FAST if lane_name == "fast" else Lane.SLOW
         future = context.lane_futures.get(lane) if context is not None else None
         failed = state.last_error is not None or (
@@ -316,11 +315,11 @@ def _log_component_unavailable(root, collected, address, target, logged):
     logged.add(key)
     fields = dict(event="metric_component_unavailable", target=address,
                   component=root, lane=lane_name or "unknown", reason=reason,
-                  cycle_id=target.emission_log_cycle if target is not None else None)
+                  cycle_id=context.cycle_id if context is not None else None)
     logging.log(level, "Metric component unavailable: %s", json.dumps(fields, sort_keys=True), extra=fields)
 
 
-def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metricsConfig, *, target=None) -> None:
+def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metricsConfig, *, target=None, cycle_context=None) -> None:
     """Preserve legacy status mapping; emit normalized numeric fields directly.
 
     Reads whatever shape
@@ -337,13 +336,9 @@ def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metr
     # the exact same `idList` value is reused for every metric below,
     # never recomputed.
     idList = jsonpathCollector(collectedData, str("$..Id"), output='fullpath&value')
-    logged = set()
-    if target is not None:
-        context = target.active_cycle
-        if context is not None and context.cycle_id != target.emission_log_cycle:
-            target.emission_log_cycle = context.cycle_id
-            target.emission_log_keys.clear()
-        logged = target.emission_log_keys
+    # No attached cycle: deduplicate only within this emission and log a null
+    # cycle ID. Never borrow mutable target.active_cycle or its diagnostic keys.
+    logged = cycle_context.emission_log_keys if cycle_context is not None else set()
 
     for metric in metricsConfig:
         standard = ['Name', 'Description', 'Label', 'Datapoint', 'Result', 'Type']
@@ -361,7 +356,7 @@ def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metr
                 logging.debug("[%s] Split datapoint %s to %s" % (serverAddress, metric['Datapoint'], elements))
 
                 if not isinstance(collectedData.get(elements[0]), list):
-                    _log_component_unavailable(elements[0], collectedData, serverAddress, target, logged)
+                    _log_component_unavailable(elements[0], collectedData, serverAddress, target, cycle_context, logged)
                     continue
                 for memberID in idList:
                     # jsonpath-ng 1.8.0 wraps full_path in parens, e.g.
@@ -615,7 +610,7 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
                     serverAddress_str, type(debug_exc).__name__, errno_name, stage,
                 )
 
-        _emit_metrics(registry, componentMetrics, merged, serverAddress_str, profile.metrics, target=target)
+        _emit_metrics(registry, componentMetrics, merged, serverAddress_str, profile.metrics, target=target, cycle_context=cycle_context)
 
         componentMetrics['PhysicalServer_Query'].labels(serverAddress_str).set(1)
         body = generate_latest(registry)

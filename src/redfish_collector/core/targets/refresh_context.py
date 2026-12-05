@@ -215,6 +215,8 @@ class TargetRefreshContext:
     max_response_bytes: int = 10485760
     request_timeout_seconds: float = 30.0
     cycle_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    # Diagnostics belong to this exact context, including late request followers.
+    emission_log_keys: set[tuple[str, str]] = field(default_factory=set)
     session: Optional[ClientSession] = None
     connector: Optional[TCPConnector] = None
     local_semaphore: Optional[asyncio.Semaphore] = None

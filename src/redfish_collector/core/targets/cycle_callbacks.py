@@ -148,9 +148,6 @@ def make_run_lane(
             context.bootstrap_system_obj = system_obj
             context.selected_schema = schema
             if context.is_live():
-                if target.emission_log_cycle != context.cycle_id:
-                    target.emission_log_cycle = context.cycle_id
-                    target.emission_log_keys.clear()
                 if isinstance(schema, VendorModelSchemaV2):
                     target.component_lanes = {
                         name: "fast" if component.records_resource.split(".")[0] in schema.fast_resources else "slow"

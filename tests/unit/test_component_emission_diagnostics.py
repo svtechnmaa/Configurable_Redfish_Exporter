@@ -15,10 +15,15 @@ METRICS = [dict(Name=f'test_value_{i}', Description='test', Type='Gauge', Label=
                 Datapoint='Storage', Result='Value') for i in range(3)]
 
 
-def emit(target, data=None):
+_CURRENT = object()
+
+
+def emit(target, data=None, *, context=_CURRENT):
+    if context is _CURRENT:
+        context = target.active_cycle
     registry = CollectorRegistry()
     router._emit_metrics(registry, {}, target.canonical_snapshot() if data is None else data,
-                         target.key[0], METRICS, target=target)
+                         target.key[0], METRICS, target=target, cycle_context=context)
     return [s for family in registry.collect() for s in family.samples]
 
 
@@ -33,7 +38,7 @@ async def test_cold_start_publication_and_cycle_dedup(caplog):
     target.fast = target.fast.published({'Common': [{'Id': '1'}]})
     future = asyncio.get_running_loop().create_future()
     target.active_cycle = SimpleNamespace(cycle_id='first', lane_futures={Lane.SLOW: future},
-                                         accepted_lanes={Lane.SLOW})
+                                         accepted_lanes={Lane.SLOW}, emission_log_keys=set())
     before = (target.fast, target.slow)
     assert emit(target) == emit(target) == []
     assert (target.fast, target.slow) == before
@@ -56,11 +61,13 @@ async def test_cold_start_publication_and_cycle_dedup(caplog):
     assert len(events(caplog)) == 2
     assert events(caplog)[-1].reason == 'missing_component'
     assert events(caplog)[-1].levelno == logging.WARNING
-    target.active_cycle.cycle_id = 'second'
+    target.active_cycle = SimpleNamespace(cycle_id='second', lane_futures={Lane.SLOW: future},
+                                         accepted_lanes={Lane.SLOW}, emission_log_keys=set())
     emit(target)
     assert len(events(caplog)) == 3
+    captured = target.active_cycle
     target.active_cycle = None
-    emit(target)
+    emit(target, context=captured)
     assert len(events(caplog)) == 3  # cleanup does not reset dedup
     future.cancel()
 
@@ -77,7 +84,7 @@ async def test_abnormal_conditions_warn_even_during_collection(caplog, condition
     target.fast = target.fast.published({'Common': [{'Id': '1'}]})
     future = asyncio.get_running_loop().create_future()
     target.active_cycle = SimpleNamespace(cycle_id='cycle', lane_futures={Lane.SLOW: future},
-                                         accepted_lanes={Lane.SLOW})
+                                         accepted_lanes={Lane.SLOW}, emission_log_keys=set())
     if condition == 'failure':
         target.slow = target.slow.failed('secret-error')
     elif condition == 'expired':
@@ -104,7 +111,7 @@ async def test_future_failure_after_warmup_is_not_suppressed(caplog):
     target.fast = target.fast.published({'Common': [{'Id': '1'}]})
     future = asyncio.get_running_loop().create_future()
     target.active_cycle = SimpleNamespace(cycle_id='cycle', lane_futures={Lane.SLOW: future},
-                                         accepted_lanes={Lane.SLOW})
+                                         accepted_lanes={Lane.SLOW}, emission_log_keys=set())
     emit(target)
     future.set_exception(ValueError('private'))
     emit(target)
@@ -194,7 +201,6 @@ async def test_valid_unassigned_component_does_not_inherit_slow_state(monkeypatc
         for slow in (LaneState().failed('private-error'),
                      LaneState(snapshot={}, last_success_at=time.time()-60, ttl_seconds=30)):
             caplog.clear()
-            target.emission_log_keys.clear()
             target.slow = slow
             assert emit(target) == []
             record, = events(caplog)
@@ -204,3 +210,38 @@ async def test_valid_unassigned_component_does_not_inherit_slow_state(monkeypatc
     finally:
         if router._TARGET_REGISTRY is not None:
             await router._TARGET_REGISTRY.shutdown_drain()
+
+
+@pytest.mark.anyio
+async def test_late_emission_cannot_consume_new_cycle_diagnostics(caplog):
+    caplog.set_level(logging.DEBUG)
+    target = Target(('192.0.2.1', 'sample'), component_lanes={'Storage': 'slow'})
+    target.fast = target.fast.published({'Common': [{'Id': '1'}]})
+    old_future = asyncio.get_running_loop().create_future()
+    new_future = asyncio.get_running_loop().create_future()
+    old = SimpleNamespace(cycle_id='old', lane_futures={Lane.SLOW: old_future},
+                          accepted_lanes={Lane.SLOW}, emission_log_keys=set())
+    new = SimpleNamespace(cycle_id='new', lane_futures={Lane.SLOW: new_future},
+                          accepted_lanes={Lane.SLOW}, emission_log_keys=set())
+    # The old request resumes after active_cycle has been replaced.
+    target.active_cycle = new
+    emit(target, context=old)
+    assert new.emission_log_keys == set()
+    emit(target, context=new)
+    new_keys = new.emission_log_keys.copy()
+    emit(target, context=old)
+    emit(target, context=new)
+    assert new.emission_log_keys == new_keys
+    assert [r.cycle_id for r in events(caplog)] == ['old', 'new']
+    # Classification also uses the captured future, not the new pending one.
+    old_future.set_exception(ValueError('private'))
+    emit(target, context=old)
+    assert events(caplog)[-1].cycle_id == 'old'
+    assert events(caplog)[-1].reason == 'collection_failure'
+    assert new.emission_log_keys == new_keys
+    # A request that attached to no cycle must not borrow the active one.
+    emit(target, context=None)
+    assert events(caplog)[-1].cycle_id is None
+    assert events(caplog)[-1].reason == 'missing_component'
+    assert new.emission_log_keys == new_keys
+    new_future.cancel()
