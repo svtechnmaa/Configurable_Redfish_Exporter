@@ -42,8 +42,10 @@ PhysicalServer_NetworkAdapterStatus{FirmwareVersion="1.0.0",HostName="fixture-hp
 PhysicalServer_LogicalVolumeCapacityBytes{HostName="fixture-hpe-gen11",Id="1",RAIDType="RAID1",ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1/Volumes/1"} 7.99999999999e+11
 # HELP PhysicalServer_NetworkPortStatus physical network port Status
 # TYPE PhysicalServer_NetworkPortStatus gauge
+PhysicalServer_NetworkPortStatus{HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 0.0
 # HELP PhysicalServer_NetworkPortHealth physical network port Health
 # TYPE PhysicalServer_NetworkPortHealth gauge
+PhysicalServer_NetworkPortHealth{HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 0.0
 # HELP PhysicalServer_NetworkPortLinkStatus physical network port LinkStatus
 # TYPE PhysicalServer_NetworkPortLinkStatus gauge
 PhysicalServer_NetworkPortLinkStatus{HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 0.0

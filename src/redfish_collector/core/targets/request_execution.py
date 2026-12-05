@@ -174,4 +174,4 @@ async def bounded_fetch(
 
     raise RequestExecutionError(
         f"exhausted {max_attempts} attempt(s): {safe_exception_summary(last_error) if last_error else 'deadline exceeded'}"
-    )
+    ) from last_error

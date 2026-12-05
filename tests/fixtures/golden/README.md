@@ -1,12 +1,22 @@
 # Golden pre-redesign Prometheus-text captures
 
-These `.prom` files are the exact `GET /metrics` byte output of the
+These `.prom` files originate from the exact `GET /metrics` byte output of the
 **pre-redesign** exporter (commit `bd5544c6c5dafc6b356b892ee5ade1e02aff6051`,
 see `../legacy_source_manifest.json`), captured against a sanitized,
 synthetic Redfish fixture tree via `tests/fixture_transport.py` (no live BMC,
 no network). They are the compatibility contract every later phase of the
 Multi-Target Redfish Redesign must reproduce byte-for-byte (constitution
 Principle I / spec `SC-001`).
+
+## Approved metric-emission correction (2026-12-05)
+
+Both captures now additionally include `PhysicalServer_NetworkPortStatus`
+and `PhysicalServer_NetworkPortHealth` samples (two added lines per file).
+The normalized `PortStateCode` and `PortHealthCode` numeric fields previously
+matched the legacy State/Health substring check and were incorrectly skipped.
+All other captured lines are unchanged. The fixture-backed async route test in
+`tests/unit/test_fast_snapshot_diagnostics.py` verifies the current complete
+output without contacting a BMC.
 
 ## Capture method
 
