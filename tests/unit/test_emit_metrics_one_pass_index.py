@@ -97,3 +97,22 @@ def test_missing_root_warning_once_per_distinct_root_per_invocation(caplog):
             assert sum(r.message == f"[192.0.2.51] Data point root is not a list: {root}"
                        for r in warnings) == invocation + 1
         assert not any(sample for family in registry.collect() for sample in family.samples)
+
+
+def test_numeric_port_codes_and_legacy_status_mapping(caplog):
+    data = {'Common': [{'Id': '1'}], 'NetworkAdapter': [
+        {'Id': 'NIC1', 'PhysicalPort': [
+            {'Id': '1', 'PortStateCode': 2, 'PortHealthCode': 1,
+             'Status': {'State': 'Enabled', 'Health': 'OK'}}]}]}
+    metrics = []
+    for result in ('PortStateCode', 'PortHealthCode', 'State', 'Health'):
+        metric = dict(Name='test_' + result, Description='test', Label=['Id'],
+                      Datapoint='NetworkAdapter.PhysicalPort', Result=result, Type='Gauge')
+        if result in ('State', 'Health'):
+            metric['StatusCode'] = {'ENABLED': 7, 'OK': 8}
+        metrics.append(metric)
+    registry = CollectorRegistry()
+    prometheus_router._emit_metrics(registry, {}, data, '192.0.2.1', metrics)
+    samples = {sample.name: sample.value for family in registry.collect() for sample in family.samples}
+    assert samples == {'test_PortStateCode': 2, 'test_PortHealthCode': 1, 'test_State': 7, 'test_Health': 8}
+    assert "Can't find StatusCode" not in caplog.text

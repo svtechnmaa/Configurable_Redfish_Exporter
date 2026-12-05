@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, Query
@@ -220,8 +221,77 @@ def _overload_response(profile: DeploymentProfile) -> PlainTextResponse:
     )
 
 
+def _log_fast_snapshot_unavailable(target, context, *, wait_status=None, error=None):
+    """Bounded diagnostic codes only; never log exception messages or payloads.
+
+    Duration is elapsed collection-cycle time (including login/queueing),
+    not Fast execution time. Null means no cycle was attached to this request.
+    Snapshot age uses the same wall clock as LaneState freshness.
+    """
+    fast = target.fast
+    now = time.time()
+    age = None if fast.last_success_at is None else max(0.0, now - fast.last_success_at)
+    if fast.snapshot is None:
+        snapshot_status = "missing_snapshot"
+    elif not fast.is_usable(now=now):
+        snapshot_status = "expired_snapshot"
+    elif not fast.snapshot.get("Common"):
+        snapshot_status = "missing_common"
+    else:
+        snapshot_status = "usable"
+
+    future = context.lane_futures.get(Lane.FAST) if context is not None else None
+    collection_status = "not_started"
+    if future is not None:
+        if future.cancelled():
+            collection_status = "cancelled"
+        elif not future.done():
+            collection_status = "in_progress"
+        else:
+            error = error or future.exception()
+            collection_status = "failed" if error is not None else "completed"
+    if error is not None:
+        collection_status = "failed"
+    reason = wait_status or snapshot_status
+    if error is not None:
+        # Inspect types, not potentially secret-bearing exception strings.
+        from ..core.targets.request_execution import DeadlineExceededError, RequestExecutionError
+        reason = "collection_failure"
+        seen = set()
+        cause = error
+        request_failure = False
+        while cause is not None and id(cause) not in seen:
+            seen.add(id(cause))
+            if isinstance(cause, DeadlineExceededError):
+                reason = "collection_deadline_exceeded"
+                break
+            request_failure = request_failure or isinstance(cause, RequestExecutionError)
+            if isinstance(cause, TimeoutError):
+                reason = "request_timeout" if request_failure else "collection_deadline_exceeded"
+                break
+            cause = cause.__cause__
+    fields = {
+        "event": "fast_snapshot_unavailable",
+        "target": target.key[0],
+        "failure_reason": reason,
+        "collection_status": collection_status,
+        "collection_duration_seconds": (
+            max(0.0, time.monotonic() - context.opened_at) if context is not None else None
+        ),
+        "duration_scope": "collection_cycle_elapsed",
+        "snapshot_age_seconds": age,
+        "snapshot_status": snapshot_status,
+    }
+    # JSON remains visible with the existing plain-text logging formatter;
+    # extra also exposes fields to structured handlers.
+    logging.error("No usable Fast-lane snapshot; reporting target down. %s",
+                  json.dumps(fields, sort_keys=True), extra=fields)
+
+
 def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metricsConfig) -> None:
-    """Unchanged from the pre-redesign emission logic — reads whatever shape
+    """Preserve legacy status mapping; emit normalized numeric fields directly.
+
+    Reads whatever shape
     `collectedData` has (today: `dataReconstructor`'s output; now: the
     read-time `CanonicalSnapshot` merge of Fast/Slow lane snapshots — both
     are the exact same `{componentName: [{Id:..., field:...}, ...]}` shape),
@@ -281,7 +351,7 @@ def _emit_metrics(registry, componentMetrics, collectedData, serverAddress, metr
                                     labelList.append('Unknown')
                                     continue
                         logging.debug("[%s] List Label: %s" % (serverAddress, labelList))
-                        if 'State' in metric['Result'] or 'Health' in metric['Result']:
+                        if metric['Result'] in ('State', 'Health'):
                             if 'StatusCode' not in metric:
                                 logging.error("[%s] Can't find StatusCode, please check again!" % (serverAddress))
                                 continue
@@ -393,6 +463,9 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
             return PlainTextResponse(cached)
         return _overload_response(profile)
 
+    target = None
+    cycle_context = None
+    wait_status = None
     try:
         try:
             target = await target_registry.get_or_create(cache_key)
@@ -472,12 +545,14 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
         if Lane.FAST in accepted_lanes and cycle_context is not None:
             try:
                 await join_lane(cycle_context, Lane.FAST, deadline_seconds=profile.tuning.fast.deadline_seconds)
-            except (asyncio.TimeoutError, asyncio.CancelledError):
-                pass  # cold-start Fast-lane deadline exceeded; fall through to Query=0 below
+            except asyncio.TimeoutError:
+                wait_status = "wait_deadline_exceeded"
+            except asyncio.CancelledError:
+                wait_status = "wait_cancelled"
 
         merged = target.canonical_snapshot()
         if not isinstance(merged, dict) or not merged.get('Common'):
-            logging.error(f"[{serverAddress_str}] No usable Fast-lane snapshot; reporting target down.")
+            _log_fast_snapshot_unavailable(target, cycle_context, wait_status=wait_status)
             componentMetrics['PhysicalServer_Query'].labels(serverAddress_str).set(0)
             return PlainTextResponse(generate_latest(registry))
 
@@ -535,6 +610,8 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
         return PlainTextResponse(body)
 
     except Exception as err:
+        if target is not None and not target.canonical_snapshot().get("Common"):
+            _log_fast_snapshot_unavailable(target, cycle_context, error=err)
         componentMetrics['PhysicalServer_Query'].labels(serverAddress_str).set(0)
         # `str(err)` can embed a raw URL/Location/query (e.g. a
         # `SameTargetViolation` or an aiohttp exception built from a
