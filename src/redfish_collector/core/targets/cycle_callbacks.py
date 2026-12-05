@@ -17,8 +17,8 @@ from ..debug.raw_capture import RawCapture, RawAttempt, active_capture
 from ..lanes.fast import FastLaneError, run_fast_lane
 from ..lanes.slow import SlowLaneError, run_slow_lane
 from ..rawCollector import fetch as raw_fetch
-from ..schema.legacy import collect_legacy_lane
-from ..schema.models import CommonSchemaV2, SafetyConfig
+from ..schema.legacy import collect_legacy_lane, LEGACY_FAST_COMPONENTS
+from ..schema.models import CommonSchemaV2, SafetyConfig, VendorModelSchemaV2, LegacySchema
 from ..schema.pipeline import TargetSelectionError, bootstrap_and_select
 from ..security.containment import canonicalize_address
 from ..security.redaction import safe_exception_summary
@@ -147,6 +147,18 @@ def make_run_lane(
             context.bootstrap_ctx = bootstrap_ctx
             context.bootstrap_system_obj = system_obj
             context.selected_schema = schema
+            if context.is_live():
+                if isinstance(schema, VendorModelSchemaV2):
+                    target.component_lanes = {
+                        name: "fast" if component.records_resource.split(".")[0] in schema.fast_resources else "slow"
+                        for name, component in schema.components.items()
+                        if component.records_resource.split(".")[0] in schema.fast_resources + schema.slow_resources
+                    }
+                elif isinstance(schema, LegacySchema):
+                    target.component_lanes = {
+                        name: "fast" if name in LEGACY_FAST_COMPONENTS else "slow"
+                        for name in schema.raw.get("Metadata", {})
+                    }
 
     async def run_lane(context: TargetRefreshContext, lane: Lane) -> None:
         canonical = canonicalize_address(context.target_key[0])
