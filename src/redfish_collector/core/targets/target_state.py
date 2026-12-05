@@ -157,6 +157,11 @@ class Target:
     # merely resolving until the next TTL elapses and becoming due again
     # forever (`research.md` §3: "does not remain perpetually due").
     slow_disabled: bool = False
+    # Diagnostic-only state, bounded by configured components and retained only
+    # for the latest cycle. No sessions, payloads, or exception strings.
+    component_lanes: dict[str, str] = field(default_factory=dict)
+    emission_log_cycle: Optional[str] = None
+    emission_log_keys: set[tuple[str, str]] = field(default_factory=set)
 
     def touch(self, *, now: Optional[float] = None) -> None:
         self.last_activity = time.time() if now is None else now

@@ -90,11 +90,11 @@ def test_missing_root_warning_once_per_distinct_root_per_invocation(caplog):
     for invocation in range(2):
         registry = CollectorRegistry()
         prometheus_router._emit_metrics(registry, {}, {"Common": [{"Id": "1"}]}, "192.0.2.51", metrics)
-        warnings = [r for r in caplog.records if "Data point root is not a list" in r.message]
+        warnings = [r for r in caplog.records if getattr(r, "event", None) == "metric_component_unavailable"]
         assert len(warnings) == 2 * (invocation + 1)
         assert all(r.levelno == logging.WARNING for r in warnings)
         for root in ("MemoryDIMM", "Processor"):
-            assert sum(r.message == f"[192.0.2.51] Data point root is not a list: {root}"
+            assert sum(r.component == root and r.reason == "missing_component"
                        for r in warnings) == invocation + 1
         assert not any(sample for family in registry.collect() for sample in family.samples)
 
