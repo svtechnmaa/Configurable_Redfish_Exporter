@@ -89,6 +89,27 @@ You need to have Prometheus Server or Victoria Metrics or else, change configura
       - targets: ["<exporter-ip>:9814"]
     ```
 
+#### Storage relationships in normalized output
+
+Each `Storage` controller retains its `LogicalVolume` and `PhysicalDrive` lists.
+Match a volume's `DriveReferences[*]["@odata.id"]` to `PhysicalDrive.URI` within
+that same controller. HPE Gen9/Gen10 select `Links.DataDrives` first; HPE Gen11
+and Dell select `Links.Drives` first (with the existing alternate selector as
+fallback). Fujitsu selects `Links.Drives`.
+
+For example, a volume with `DriveReferences: [{"@odata.id": "/drives/1"}]`
+references the controller's drive with `URI: "/drives/1"`. Drive IDs alone are
+not sufficient because different controllers can reuse them. These are inline
+references, not additional drive fetches or nested copies of the drive inventory.
+Standalone drives remain in `PhysicalDrive`, including on controllers with no
+logical volumes. Missing or unsupported reference values retain the configured
+missing-value sentinel; empty lists stay empty, and unresolved references remain
+references. A drive without `@odata.id` has a missing URI and cannot be matched
+reliably. No relationship is inferred from capacity or RAID type.
+
+Relationships refresh with the existing Slow snapshot and appear in normalized
+output only; they do not add Prometheus labels or change existing metrics.
+
 Debug artifacts are optional local diagnostics, not shared collection state. Mount the configured root if artifacts must survive container replacement; use a separate directory per exporter process:
 
     ```

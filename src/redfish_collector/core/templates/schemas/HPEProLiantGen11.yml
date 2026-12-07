@@ -171,6 +171,8 @@ Components:
                 Transforms:
                   - Op: multiply
                     Value: 1048576
+          # Match reference @odata.id to this controller's PhysicalDrive.URI.
+          # Keep references inline: do not fetch drives again per volume.
           DriveReferences: {Type: object, Select: [{Path: "$.Links.Drives"}, {Path: "$.Links.DataDrives"}]}
           ActiveSpareDrives: {Type: object, Select: [{Path: "$.Links.ActiveSpareDrives"}]}
           StandbySpareDrives: {Type: object, Select: [{Path: "$.Links.StandbySpareDrives"}]}
@@ -181,6 +183,7 @@ Components:
         Records: {Resource: Storage.PhysicalDrive, Select: members}
         Identity: {Select: [{Path: "$.Id"}]}
         Fields:
+          URI: {Type: string, Select: [{Path: '$."@odata.id"'}]}
           CapacityBytes:
             Type: number
             Select:
