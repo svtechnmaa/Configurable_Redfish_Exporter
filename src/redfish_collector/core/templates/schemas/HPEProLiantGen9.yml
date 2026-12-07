@@ -29,6 +29,15 @@ Resources:
                 Kind: collection
                 URI: "/redfish/v1/Systems/{{ system_id }}/SmartStorage/ArrayControllers/{{ arraycontrollerid }}/LogicalDrives"
                 Members: '$.Members[*]."@odata.id"'
+                Children:
+                  DriveReferenceCollection:
+                    Strategies:
+                      - Id: data-drives
+                        Kind: object
+                        URIFrom: {ParentPath: '$.Links.DataDrives."@odata.id"'}
+                      - Id: drives
+                        Kind: object
+                        URIFrom: {ParentPath: '$.Links.Drives."@odata.id"'}
           PhysicalDrive:
             Strategies:
               - Id: main
@@ -155,13 +164,19 @@ Components:
                   - Op: multiply
                     Value: 1048576
           # Match reference @odata.id to this controller's PhysicalDrive.URI.
-          # Keep references inline: do not fetch drives again per volume.
+          # Collection links are read as objects, never as another drive inventory.
           DriveReferences: {Type: object, Select: [{Path: "$.Links.DataDrives"}, {Path: "$.Links.Drives"}]}
           ActiveSpareDrives: {Type: object, Select: [{Path: "$.Links.ActiveSpareDrives"}]}
           StandbySpareDrives: {Type: object, Select: [{Path: "$.Links.StandbySpareDrives"}]}
           LogicalDriveStatusReasons: {Type: object, Select: [{Path: "$.LogicalDriveStatusReasons"}]}
           Operations: {Type: object, Select: [{Path: "$.Operations"}]}
           Status: {Type: status, Select: [{Path: "$.Status"}]}
+        Children:
+          DriveReferenceCollection:
+            Records: {Resource: Storage.LogicalVolume.DriveReferenceCollection, Select: object}
+            Identity: {Select: [{Path: '$."@odata.id"'}]}
+            Fields:
+              References: {Type: object, Select: [{Path: "$.Members"}]}
       PhysicalDrive:
         Records: {Resource: Storage.PhysicalDrive, Select: members}
         Identity: {Select: [{Path: "$.Id"}]}

@@ -344,3 +344,27 @@ Metrics:
     Result: MemoryBusUtil
   
   
+  - Name: PhysicalServer_LogicalVolumeDriveMembership
+    Description: 'confirmed logical volume to physical drive membership'
+    Type: Gauge
+    Label: ["ServerAddress","VolumeURI","DriveURI"]
+    Datapoint: Storage.LogicalVolume.MemberDrive
+    Result: Membership
+  - Name: PhysicalServer_PhysicalDriveCapacityBytes
+    Description: 'physical drive CapacityBytes'
+    Type: Gauge
+    Label: ["ServerAddress","URI"]
+    Datapoint: Storage.PhysicalDrive
+    Result: CapacityBytes
+  - Name: PhysicalServer_PhysicalDriveUncorrectedReadErrors
+    Description: 'physical drive UncorrectedReadErrors'
+    Type: Gauge
+    Label: ["ServerAddress","URI"]
+    Datapoint: Storage.PhysicalDrive
+    Result: UncorrectedReadErrors
+  - Name: PhysicalServer_PhysicalDriveUncorrectedWriteErrors
+    Description: 'physical drive UncorrectedWriteErrors'
+    Type: Gauge
+    Label: ["ServerAddress","URI"]
+    Datapoint: Storage.PhysicalDrive
+    Result: UncorrectedWriteErrors

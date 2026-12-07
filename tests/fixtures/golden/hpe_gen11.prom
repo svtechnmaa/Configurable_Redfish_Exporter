@@ -82,3 +82,15 @@ PhysicalServer_JitterCount{HostName="fixture-hpe-gen11",ServerAddress="192.0.2.1
 # HELP PhysicalServer_MemoryBusUtilPercent physical server memory bus utilization percent
 # TYPE PhysicalServer_MemoryBusUtilPercent gauge
 PhysicalServer_MemoryBusUtilPercent{HostName="fixture-hpe-gen11",ServerAddress="192.0.2.10"} 22.0
+# HELP PhysicalServer_LogicalVolumeDriveMembership confirmed logical volume to physical drive membership
+# TYPE PhysicalServer_LogicalVolumeDriveMembership gauge
+PhysicalServer_LogicalVolumeDriveMembership{DriveURI="/redfish/v1/Systems/1/Storage/ArrayController-1/Drives/1",ServerAddress="192.0.2.10",VolumeURI="/redfish/v1/Systems/1/Storage/ArrayController-1/Volumes/1"} 1.0
+# HELP PhysicalServer_PhysicalDriveCapacityBytes physical drive CapacityBytes
+# TYPE PhysicalServer_PhysicalDriveCapacityBytes gauge
+PhysicalServer_PhysicalDriveCapacityBytes{ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1/Drives/1"} 8e+11
+# HELP PhysicalServer_PhysicalDriveUncorrectedReadErrors physical drive UncorrectedReadErrors
+# TYPE PhysicalServer_PhysicalDriveUncorrectedReadErrors gauge
+PhysicalServer_PhysicalDriveUncorrectedReadErrors{ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1/Drives/1"} 0.0
+# HELP PhysicalServer_PhysicalDriveUncorrectedWriteErrors physical drive UncorrectedWriteErrors
+# TYPE PhysicalServer_PhysicalDriveUncorrectedWriteErrors gauge
+PhysicalServer_PhysicalDriveUncorrectedWriteErrors{ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1/Drives/1"} 0.0

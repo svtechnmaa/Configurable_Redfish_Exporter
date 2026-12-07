@@ -18,6 +18,14 @@ All other captured lines are unchanged. The fixture-backed async route test in
 `tests/unit/test_fast_snapshot_diagnostics.py` verifies the current complete
 output without contacting a BMC.
 
+## Requested storage metrics (2026-12-07)
+
+The four requested storage metric families are appended to each capture:
+confirmed logical-volume membership, physical-drive capacity bytes, and
+uncorrected read/write errors. Expected values and URI labels come from the
+synthetic fixture. All previous captured lines remain unchanged. The same
+fixture-backed async route test checks the complete output.
+
 ## Capture method
 
 For each fixture, `starlette.testclient.TestClient` drove a real in-process

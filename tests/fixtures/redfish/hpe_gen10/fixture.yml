@@ -199,7 +199,7 @@ routes:
       CapacityBytes: 799999999999
       Links:
         DataDrives:
-          - "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/DiskDrives/1
+          "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/LogicalDrives/1/DataDrives
       Status:
         State: Enabled
         Health: OK
@@ -307,3 +307,9 @@ routes:
           PowerConsumedWatts: 430
           PowerMetrics:
             AverageConsumedWatts: 410
+
+  /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/LogicalDrives/1/DataDrives:
+    body:
+      "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/LogicalDrives/1/DataDrives
+      Members:
+        - "@odata.id": /redfish/v1/Systems/1/SmartStorage/ArrayControllers/ArrayController-1/DiskDrives/1
