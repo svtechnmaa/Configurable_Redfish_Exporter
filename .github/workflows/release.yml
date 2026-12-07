@@ -36,6 +36,11 @@ concurrency:
   queue: max
 
 env:
+  # Set before setup-python: its cold-cache installation also invokes pip.
+  # These limits cover both Python bootstrap and the test environment setup.
+  PIP_DEFAULT_TIMEOUT: '120'
+  PIP_RETRIES: '10'
+  PIP_DISABLE_PIP_VERSION_CHECK: '1'
   REGISTRY: ghcr.io/svtechnmaa
   IMAGE: redfish-exporter
   # Bump to start a new minor line (e.g. '2.4' -> first tag 2.4.0).

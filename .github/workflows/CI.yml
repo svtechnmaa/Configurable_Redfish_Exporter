@@ -4,6 +4,14 @@ on:
     branches:
       - main
 
+env:
+  # Also inherited by setup-python's bootstrap pip upgrade on cold runners.
+  # Tolerate transient DNS failures and slow package downloads; still fail
+  # the job if the connection cannot recover.
+  PIP_DEFAULT_TIMEOUT: '120'
+  PIP_RETRIES: '10'
+  PIP_DISABLE_PIP_VERSION_CHECK: '1'
+
 jobs:
   # All jobs run on the in-cluster `falcon` runner scale set (summerwind
   # RunnerDeployment `redfish-exporter-runner`), like Aegis: GitHub-hosted
