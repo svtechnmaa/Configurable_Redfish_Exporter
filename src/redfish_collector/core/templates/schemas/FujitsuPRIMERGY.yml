@@ -166,6 +166,8 @@ Components:
           CapacityBytes: {Type: number, Select: [{Path: "$.CapacityBytes"}]}
           BlockSizeBytes: {Type: number, Select: [{Path: "$.BlockSizeBytes"}]}
           OptimumIOSizeBytes: {Type: number, Select: [{Path: "$.OptimumIOSizeBytes"}]}
+          # Match reference @odata.id to this controller's PhysicalDrive.URI.
+          # Keep references inline: do not fetch drives again per volume.
           DriveReferences: {Type: object, Select: [{Path: "$.Links.Drives"}]}
           Operations: {Type: object, Select: [{Path: "$.Operations"}]}
           Status: {Type: status, Select: [{Path: "$.Status"}]}
