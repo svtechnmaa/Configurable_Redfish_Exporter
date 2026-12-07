@@ -99,16 +99,37 @@ fallback). Fujitsu selects `Links.Drives`.
 
 For example, a volume with `DriveReferences: [{"@odata.id": "/drives/1"}]`
 references the controller's drive with `URI: "/drives/1"`. Drive IDs alone are
-not sufficient because different controllers can reuse them. These are inline
-references, not additional drive fetches or nested copies of the drive inventory.
+not sufficient because different controllers can reuse them. HPE Gen9/Gen10 also support a collection URI in
+`Links.DataDrives` (or `Links.Drives`): only the collection body is read,
+without fetching its member drives again. The collection object strategy reads
+the returned `Members` page; additional membership pages are not followed.
 Standalone drives remain in `PhysicalDrive`, including on controllers with no
 logical volumes. Missing or unsupported reference values retain the configured
 missing-value sentinel; empty lists stay empty, and unresolved references remain
 references. A drive without `@odata.id` has a missing URI and cannot be matched
 reliably. No relationship is inferred from capacity or RAID type.
 
-Relationships refresh with the existing Slow snapshot and appear in normalized
-output only; they do not add Prometheus labels or change existing metrics.
+Relationships refresh with the existing Slow snapshot. Confirmed same-controller
+matches produce `LogicalVolume.MemberDrive` records with `Id` (for emitter
+traversal), `VolumeURI`, `DriveURI`, and numeric `Membership: 1`. Unknown,
+unresolved, duplicate, and cross-controller references produce no extra samples.
+
+The sample configuration exposes `PhysicalServer_LogicalVolumeDriveMembership`
+with only `ServerAddress`, `VolumeURI`, and `DriveURI` labels. It also exposes
+physical-drive capacity bytes and uncorrected read/write errors as Gauge values
+with `ServerAddress` and `URI` labels. Unsupported numeric fields retain the
+existing emitter's `999` sentinel; they are not reported as zero. Existing
+Health, Status, and Capacity metric labels remain unchanged.
+
+#### PR image merge gate
+
+Configure `test_pr` as a **required status check** in the main branch protection
+rule or ruleset. CI pulls `ghcr.io/svtechnmaa/redfish-exporter:pr-<PR_NUMBER>`
+and requires its OCI revision label to equal the exact PR HEAD SHA. Missing,
+inaccessible, unlabelled, or outdated images fail the job. After a successful
+`/build`, **rerun `test_pr`**; a build does not automatically rerun this check.
+New commits require a fresh build and CI verification. Fork PRs remain excluded
+from the self-hosted runner. Repository settings must be configured separately.
 
 Debug artifacts are optional local diagnostics, not shared collection state. Mount the configured root if artifacts must survive container replacement; use a separate directory per exporter process:
 

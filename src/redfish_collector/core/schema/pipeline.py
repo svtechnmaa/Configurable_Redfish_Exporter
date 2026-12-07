@@ -96,7 +96,42 @@ def extract_v2_components(
         if top_resource not in resources:
             continue
         collected[name] = extract_component(component, resources=resources, missing_value=vendor_schema.missing_value)
+    _resolve_storage_membership(collected.get("Storage", []), vendor_schema.missing_value)
     return collected
+
+
+def _resolve_storage_membership(controllers: list[dict[str, Any]], missing_value: str) -> None:
+    """Join canonical URI references within their owning controller only.
+
+    Collection bodies are schema-collected objects: their member links are
+    never dereferenced here. Recomputed for each Slow snapshot, without state.
+    """
+    def valid_uri(value: Any) -> bool:
+        return isinstance(value, str) and bool(value) and value != missing_value
+
+    for controller in controllers:
+        drives = {drive.get("URI") for drive in controller.get("PhysicalDrive", [])
+                  if valid_uri(drive.get("URI"))}
+        for volume in controller.get("LogicalVolume", []):
+            collections = volume.pop("DriveReferenceCollection", [])
+            references = volume.get("DriveReferences")
+            if isinstance(references, dict) and collections:
+                references = collections[0].get("References")
+                volume["DriveReferences"] = references
+            volume["MemberDrive"] = []
+            volume_uri = volume.get("URI")
+            if not valid_uri(volume_uri) or not isinstance(references, list):
+                continue
+            seen = set()
+            for reference in references:
+                uri = reference.get("@odata.id") if isinstance(reference, dict) else None
+                if not valid_uri(uri) or uri not in drives or uri in seen:
+                    continue
+                seen.add(uri)
+                # Id is required by the existing emitter's record traversal.
+                volume["MemberDrive"].append({
+                    "Id": uri, "VolumeURI": volume_uri, "DriveURI": uri, "Membership": 1,
+                })
 
 
 class TargetSelectionError(Exception):

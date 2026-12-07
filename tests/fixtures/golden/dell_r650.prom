@@ -80,3 +80,15 @@ PhysicalServer_JitterCount{HostName="fixture-dell-r650",ServerAddress="192.0.2.2
 # HELP PhysicalServer_MemoryBusUtilPercent physical server memory bus utilization percent
 # TYPE PhysicalServer_MemoryBusUtilPercent gauge
 PhysicalServer_MemoryBusUtilPercent{HostName="fixture-dell-r650",ServerAddress="192.0.2.20"} 0.0
+# HELP PhysicalServer_LogicalVolumeDriveMembership confirmed logical volume to physical drive membership
+# TYPE PhysicalServer_LogicalVolumeDriveMembership gauge
+PhysicalServer_LogicalVolumeDriveMembership{DriveURI="/redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Drives/Disk.Bay.0",ServerAddress="192.0.2.20",VolumeURI="/redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Volumes/Disk.Virtual.0"} 1.0
+# HELP PhysicalServer_PhysicalDriveCapacityBytes physical drive CapacityBytes
+# TYPE PhysicalServer_PhysicalDriveCapacityBytes gauge
+PhysicalServer_PhysicalDriveCapacityBytes{ServerAddress="192.0.2.20",URI="/redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Drives/Disk.Bay.0"} 9.6e+11
+# HELP PhysicalServer_PhysicalDriveUncorrectedReadErrors physical drive UncorrectedReadErrors
+# TYPE PhysicalServer_PhysicalDriveUncorrectedReadErrors gauge
+PhysicalServer_PhysicalDriveUncorrectedReadErrors{ServerAddress="192.0.2.20",URI="/redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Drives/Disk.Bay.0"} 0.0
+# HELP PhysicalServer_PhysicalDriveUncorrectedWriteErrors physical drive UncorrectedWriteErrors
+# TYPE PhysicalServer_PhysicalDriveUncorrectedWriteErrors gauge
+PhysicalServer_PhysicalDriveUncorrectedWriteErrors{ServerAddress="192.0.2.20",URI="/redfish/v1/Systems/System.Embedded.1/Storage/RAID.Integrated.1-1/Drives/Disk.Bay.0"} 0.0

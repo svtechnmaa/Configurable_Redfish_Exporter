@@ -176,6 +176,8 @@ Components:
         Records: {Resource: Storage.PhysicalDrive, Select: members}
         Identity: {Select: [{Path: "$.Id"}]}
         Fields:
+          UncorrectedReadErrors: {Type: number, Select: [{Path: "$.UncorrectedReadErrors"}]}
+          UncorrectedWriteErrors: {Type: number, Select: [{Path: "$.UncorrectedWriteErrors"}]}
           URI: {Type: string, Select: [{Path: '$."@odata.id"'}]}
           Name: {Type: string, Select: [{Path: "$.Name"}]}
           Model: {Type: string, Select: [{Path: "$.Model"}]}

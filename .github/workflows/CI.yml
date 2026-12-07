@@ -23,12 +23,14 @@ jobs:
     runs-on: [self-hosted, falcon]
     permissions:
       contents: read
+      packages: read
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
       with:
         # Baseline/rollback tests read the frozen legacy commit via git show.
         fetch-depth: 0
+        persist-credentials: false
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
@@ -37,6 +39,47 @@ jobs:
       run: |
         scripts/test-env.sh setup
         scripts/test-env.sh verify
+
+    - name: Isolate Docker credential store
+      shell: bash
+      run: |
+        set -euo pipefail
+        config_dir=$(mktemp -d "${RUNNER_TEMP}/docker-pr.XXXXXX")
+        echo "DOCKER_CONFIG=${config_dir}" >> "$GITHUB_ENV"
+    - name: Log in to GHCR
+      shell: bash
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        ACTOR: ${{ github.actor }}
+      run: |
+        set -euo pipefail
+        echo "${GH_TOKEN}" | docker login ghcr.io -u "${ACTOR}" --password-stdin
+    - name: Pull and verify PR image
+      shell: bash
+      env:
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        set -euo pipefail
+        SRC="ghcr.io/svtechnmaa/redfish-exporter:pr-${PR_NUMBER}"
+        docker pull "$SRC" || {
+          echo "::error::${SRC} missing or inaccessible. Run /build, then rerun test_pr."
+          exit 1
+        }
+        built=$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$SRC")
+        if [ "$built" != "$HEAD_SHA" ]; then
+          echo "::error::${SRC} revision '${built:-<no revision label>}' does not match PR HEAD ${HEAD_SHA}. Run /build, then rerun test_pr."
+          exit 1
+        fi
+        echo "Verified ${SRC} was built from ${HEAD_SHA}"
+    - name: Remove isolated Docker credentials
+      if: always()
+      shell: bash
+      run: |
+        if [ -n "${DOCKER_CONFIG:-}" ]; then
+          docker logout ghcr.io || true
+          rm -rf -- "${DOCKER_CONFIG}"
+        fi
 
   # Push-to-main testing lives in release.yml (`test` job), where it gates
   # the release image build and the `latest` promotion for the same commit.

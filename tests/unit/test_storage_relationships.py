@@ -152,3 +152,105 @@ async def test_alternate_reference_selector_and_missing_drive_uri(model):
     assert drive['URI'] == schema.missing_value
     assert drive['Id'] == '1'
     assert drive['SerialNumber'] == 'a-1'
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('model', ['HPEProLiantGen9.yml', 'HPEProLiantGen10.yml'])
+@pytest.mark.parametrize('collection_body', ['valid', 'missing', 'unsupported', 'empty'])
+async def test_collection_references_do_not_recollect_drives(model, collection_body):
+    schema = load_schema_file(SCHEMAS / model)
+    routes, volumes, drive_uris = storage_fixture(model, False)
+    uri = volumes[0]['@odata.id'] + '/DataDrives'
+    volumes[0]['Links']['DataDrives'] = {'@odata.id': uri}
+    routes[uri] = {
+        'valid': {'Members': [{'@odata.id': drive_uris[0]},
+                              {'@odata.id': drive_uris[0]},
+                              {'@odata.id': drive_uris[2]},
+                              {'@odata.id': '/missing'}]},
+        'missing': {},
+        'unsupported': None,
+        'empty': {'Members': []},
+    }[collection_body]
+    storage, calls = await collect_storage(schema, routes)
+    members = storage[0]['LogicalVolume'][0]['MemberDrive']
+    assert [m['DriveURI'] for m in members] == ([drive_uris[0]] if collection_body == 'valid' else [])
+    assert all(n == 1 for n in calls.values())
+    assert '/missing' not in calls
+    if collection_body == 'valid':
+        from redfish_collector.core.targets.target_state import (
+            FastLaneState, SlowLaneState, merge_canonical_snapshot,
+        )
+        fast = FastLaneState().published({'Common': [{'Id': '1'}]}, now=1000)
+        slow = SlowLaneState().published({'Storage': storage}, now=1000)
+        routes[uri]['Members'] = [{'@odata.id': drive_uris[1]}]
+        refreshed, refreshed_calls = await collect_storage(schema, routes)
+        assert refreshed[0]['LogicalVolume'][0]['MemberDrive'][0]['DriveURI'] == drive_uris[1]
+        assert members[0]['DriveURI'] == drive_uris[0]
+        assert calls == refreshed_calls
+        old_snapshot = merge_canonical_snapshot(fast, slow, now=1001)
+        slow = slow.published({'Storage': refreshed}, now=1001)
+        new_snapshot = merge_canonical_snapshot(fast, slow, now=1002)
+        assert old_snapshot['Storage'][0]['LogicalVolume'][0]['MemberDrive'][0]['DriveURI'] == drive_uris[0]
+        assert new_snapshot['Storage'][0]['LogicalVolume'][0]['MemberDrive'][0]['DriveURI'] == drive_uris[1]
+        assert slow.generation == 2
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('model', MODELS)
+async def test_sample_storage_metrics_and_existing_output(model):
+    import yaml
+    from prometheus_client import CollectorRegistry, generate_latest
+    from redfish_collector.routers.prometheus import _emit_metrics
+
+    schema = load_schema_file(SCHEMAS / model)
+    routes, volumes, drive_uris = storage_fixture(model, False)
+    for uri in drive_uris:
+        routes[uri].update(UncorrectedReadErrors=7, UncorrectedWriteErrors=9)
+    storage, _ = await collect_storage(schema, routes)
+    config = yaml.safe_load((SCHEMAS.parent / 'configs/sample.yml').read_text())
+    metrics = config['Metrics']
+    data = {'Common': [{'Id': '1', 'HostName': 'fixture'}], 'Storage': storage}
+
+    def emit(data, metrics):
+        registry = CollectorRegistry()
+        _emit_metrics(registry, {}, data, '192.0.2.1', metrics)
+        return registry, generate_latest(registry)
+
+    new_names = {'PhysicalServer_LogicalVolumeDriveMembership',
+                 'PhysicalServer_PhysicalDriveCapacityBytes',
+                 'PhysicalServer_PhysicalDriveUncorrectedReadErrors',
+                 'PhysicalServer_PhysicalDriveUncorrectedWriteErrors'}
+    selected = [m for m in metrics if m['Name'] in new_names]
+    registry, _ = emit(data, selected)
+    samples = [s for f in registry.collect() for s in f.samples]
+    membership = [s for s in samples if s.name.endswith('Membership')]
+    assert len(membership) == 2
+    assert all(s.value == 1 and set(s.labels) == {'ServerAddress', 'VolumeURI', 'DriveURI'}
+               and s.labels['DriveURI'] == drive_uris[0] for s in membership)
+    for suffix, value in [('CapacityBytes', 1000), ('UncorrectedReadErrors', 7),
+                          ('UncorrectedWriteErrors', 9)]:
+        values = [s.value for s in samples if s.name == 'PhysicalServer_PhysicalDrive' + suffix]
+        assert values == [value] * 4
+
+    existing = [m for m in metrics if m['Name'] not in new_names
+                and m['Datapoint'].startswith('Storage')]
+    without_members = deepcopy(data)
+    for controller in without_members['Storage']:
+        for volume in controller['LogicalVolume']:
+            volume.pop('MemberDrive')
+    assert emit(data, existing)[1] == emit(without_members, existing)[1]
+
+    volumes[0]['Links'] = {}
+    volumes[1]['Links'] = {'Drives': [{'@odata.id': drive_uris[2]}]}
+    storage, _ = await collect_storage(schema, routes)
+    data['Storage'] = storage
+    registry, _ = emit(data, selected)
+    assert not [s for f in registry.collect() for s in f.samples if s.name.endswith('Membership')]
+
+    # Unsupported numeric data uses the existing sentinel, never a false zero.
+    for uri in drive_uris:
+        routes[uri].pop('UncorrectedReadErrors')
+    data['Storage'], _ = await collect_storage(schema, routes)
+    registry, _ = emit(data, selected)
+    assert [s.value for f in registry.collect() for s in f.samples
+            if s.name.endswith('UncorrectedReadErrors')] == [999] * 4
