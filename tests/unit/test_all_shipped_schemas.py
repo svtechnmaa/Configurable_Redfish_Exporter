@@ -223,3 +223,21 @@ class TestDellR630EndToEndWithInlineDrives:
         drives = slow["Storage"][0]["PhysicalDrive"]
         assert len(drives) == 1
         assert drives[0]["SerialNumber"] == "SN-R630-DRIVE-0"
+
+
+def test_every_shipped_topology_schema_extracts_resource_uris():
+    """Include schemas not yet registered in Common.yml (currently Fujitsu)."""
+    paths = sorted(p for p in SCHEMAS_DIR.glob('*.yml') if p.name != 'Common.yml')
+    assert paths
+    for path in paths:
+        schema = load_schema_file(path)
+        assert isinstance(schema, VendorModelSchemaV2)
+        assert schema.fast_resources == ('Common',)
+        assert not set(schema.fast_resources) & set(schema.slow_resources)
+        assert {'Storage', 'NetworkAdapter'} <= set(schema.slow_resources)
+        for component in (schema.components['Storage'].children['PhysicalDrive'],
+                          schema.components['NetworkAdapter']):
+            assert [selector.path for selector in component.fields['URI'].select] == ['$."@odata.id"']
+        from redfish_collector.core.schema.pipeline import extract_v2_components
+        assert extract_v2_components(schema, {}) == {}
+        assert extract_v2_components(schema, {'NetworkAdapter': []}) == {'NetworkAdapter': []}

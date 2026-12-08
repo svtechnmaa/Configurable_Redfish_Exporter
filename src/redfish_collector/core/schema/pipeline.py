@@ -97,7 +97,22 @@ def extract_v2_components(
             continue
         collected[name] = extract_component(component, resources=resources, missing_value=vendor_schema.missing_value)
     _resolve_storage_membership(collected.get("Storage", []), vendor_schema.missing_value)
+    _resolve_network_adapter_relationships(collected.get("NetworkAdapter", []), vendor_schema.missing_value)
     return collected
+
+
+def _resolve_network_adapter_relationships(adapters: list[dict[str, Any]], missing_value: str) -> None:
+    """Inherit identity from each actual parent in this normalized snapshot.
+
+    Port URI remains the port's own identity, including for inline ports with
+    no URI. Recomputed on every extraction; no requests or relationship cache.
+    """
+    for adapter in adapters:
+        uri = adapter.get("URI")
+        if not isinstance(uri, str) or not uri:
+            uri = missing_value
+        for port in adapter.get("PhysicalPort", []):
+            port["AdapterURI"] = uri
 
 
 def _resolve_storage_membership(controllers: list[dict[str, Any]], missing_value: str) -> None:

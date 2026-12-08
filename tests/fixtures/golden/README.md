@@ -26,6 +26,28 @@ uncorrected read/write errors. Expected values and URI labels come from the
 synthetic fixture. All previous captured lines remain unchanged. The same
 fixture-backed async route test checks the complete output.
 
+## Approved topology label additions (2026-12-08)
+
+Only six existing metric families change labels: PhysicalDriveHealth and
+PhysicalDriveStatus append `URI`; NetworkPortStatus, NetworkPortHealth,
+NetworkPortLinkStatus and NetworkPortSpeedMbps append `AdapterURI`.
+Drive URI comes from the drive resource's `@odata.id`. AdapterURI is inherited
+from the actual owning normalized NetworkAdapter, including inline ports whose
+own URI remains `Unknown`. Join on `ServerAddress` plus drive URI or AdapterURI;
+never infer ownership from capacity, MAC prefixes, or record order.
+
+The captures were refreshed through the fixture-backed async route used by
+`test_fast_snapshot_diagnostics.py`. Removing only these six added labels from
+the new captures reproduces the previous files byte-for-byte: sample values,
+existing labels, family metadata, ordering and unrelated families are unchanged.
+Frozen legacy schemas and source references are not modified.
+
+Adding labels changes Prometheus time-series identity. Grafana queries,
+recording rules and alert rules may need to account for both old and new series
+during rollout and retention. Custom metric profiles must opt into these labels.
+The new AdapterURI field is reconstructed on each v2 normalized snapshot; it
+does not change raw responses or legacy v1 reconstruction.
+
 ## Capture method
 
 For each fixture, `starlette.testclient.TestClient` drove a real in-process

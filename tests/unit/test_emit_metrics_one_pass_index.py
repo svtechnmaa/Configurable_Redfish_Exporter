@@ -116,3 +116,43 @@ def test_numeric_port_codes_and_legacy_status_mapping(caplog):
     samples = {sample.name: sample.value for family in registry.collect() for sample in family.samples}
     assert samples == {'test_PortStateCode': 2, 'test_PortHealthCode': 1, 'test_State': 7, 'test_Health': 8}
     assert "Can't find StatusCode" not in caplog.text
+
+
+def test_topology_labels_use_existing_one_pass_index(monkeypatch):
+    from copy import deepcopy
+    from pathlib import Path
+    import yaml
+    from redfish_collector.core.schema.pipeline import _resolve_network_adapter_relationships
+
+    config = Path(__file__).resolve().parents[2] / 'src/redfish_collector/core/templates/configs/sample.yml'
+    names = ['PhysicalServer_NetworkPort' + suffix for suffix in ('Status', 'Health', 'LinkStatus', 'SpeedMbps')]
+    metrics = [m for m in yaml.safe_load(config.read_text())['Metrics'] if m['Name'] in names]
+    assert len(metrics) == 4
+    assert all(m['Label'] == ['ServerAddress', 'HostName', 'Id', 'MACAddress', 'URI', 'AdapterURI'] for m in metrics)
+    data = {'Common': [{'Id': '1'}], 'NetworkAdapter': [
+        {'Id': 'a', 'URI': '/adapters/a', 'PhysicalPort': [
+            {'Id': '1', 'PortStateCode': 2, 'PortHealthCode': 1, 'LinkCode': 0, 'SpeedMbps': 1000}]}]}
+    original = rawCollector.jsonpathCollector
+    expressions = []
+
+    def track(content, expression, output='value'):
+        expressions.append(str(expression))
+        return original(content, expression, output=output)
+
+    monkeypatch.setattr(prometheus_router, 'jsonpathCollector', track)
+    _resolve_network_adapter_relationships(data['NetworkAdapter'], 'Unknown')
+    registry = CollectorRegistry()
+    prometheus_router._emit_metrics(registry, {}, data, '192.0.2.1', metrics)
+    assert [e for e in expressions if '..' in e] == ['$..Id']
+    samples = [s for f in registry.collect() for s in f.samples]
+    assert [s.value for s in samples] == [2, 1, 0, 1000]
+    assert all(s.labels == {'ServerAddress': '192.0.2.1', 'HostName': 'Unknown', 'Id': '1',
+                            'MACAddress': 'Unknown', 'URI': 'Unknown', 'AdapterURI': '/adapters/a'} for s in samples)
+    old_metrics = deepcopy(metrics)
+    for metric in old_metrics:
+        metric['Label'].remove('AdapterURI')
+    old_registry = CollectorRegistry()
+    prometheus_router._emit_metrics(old_registry, {}, data, '192.0.2.1', old_metrics)
+    old_samples = [s for f in old_registry.collect() for s in f.samples]
+    assert [(s.name, {k: v for k, v in s.labels.items() if k != 'AdapterURI'}, s.value) for s in samples] == [
+        (s.name, s.labels, s.value) for s in old_samples]
