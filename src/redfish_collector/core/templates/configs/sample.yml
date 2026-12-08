@@ -106,7 +106,7 @@ Metrics:
     Description: 'physical server metal drive status'
     Type: Gauge
     Result: State
-    Label: ["ServerAddress","HostName","Model", "MediaType", "SerialNumber","BlockSizeBytes","CapacityGB","CapacityB"]
+    Label: ["ServerAddress","HostName","Model", "MediaType", "SerialNumber","BlockSizeBytes","CapacityGB","CapacityB","URI"]
     Datapoint: Storage.PhysicalDrive
     StatusCode:
       ENABLED: 0
@@ -119,7 +119,7 @@ Metrics:
     Description: 'physical server metal drive health'
     Type: Gauge
     Result: Health
-    Label: ["ServerAddress","HostName","Model", "MediaType", "SerialNumber","BlockSizeBytes","CapacityGB","CapacityB"]
+    Label: ["ServerAddress","HostName","Model", "MediaType", "SerialNumber","BlockSizeBytes","CapacityGB","CapacityB","URI"]
     Datapoint: Storage.PhysicalDrive
     StatusCode:
       OK: 0
@@ -234,25 +234,25 @@ Metrics:
   - Name: PhysicalServer_NetworkPortStatus
     Description: 'physical network port Status'
     Type: Gauge
-    Label: ["ServerAddress","HostName","Id","MACAddress","URI"]
+    Label: ["ServerAddress","HostName","Id","MACAddress","URI","AdapterURI"]
     Datapoint: NetworkAdapter.PhysicalPort
     Result: PortStateCode
   - Name: PhysicalServer_NetworkPortHealth
     Description: 'physical network port Health'
     Type: Gauge
-    Label: ["ServerAddress","HostName","Id","MACAddress","URI"]
+    Label: ["ServerAddress","HostName","Id","MACAddress","URI","AdapterURI"]
     Datapoint: NetworkAdapter.PhysicalPort
     Result: PortHealthCode
   - Name: PhysicalServer_NetworkPortLinkStatus
     Description: 'physical network port LinkStatus'
     Type: Gauge
-    Label: ["ServerAddress","HostName","Id","MACAddress","URI"]
+    Label: ["ServerAddress","HostName","Id","MACAddress","URI","AdapterURI"]
     Datapoint: NetworkAdapter.PhysicalPort
     Result: LinkCode
   - Name: PhysicalServer_NetworkPortSpeedMbps
     Description: 'physical network port SpeedMbps'
     Type: Gauge
-    Label: ["ServerAddress","HostName","Id","MACAddress","URI"]
+    Label: ["ServerAddress","HostName","Id","MACAddress","URI","AdapterURI"]
     Datapoint: NetworkAdapter.PhysicalPort
     Result: SpeedMbps
   - Name: PhysicalServer_processorStatus

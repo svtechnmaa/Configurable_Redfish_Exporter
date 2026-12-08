@@ -331,10 +331,10 @@ class TestExpiredLaneRouteLevelBehavior:
 
 class TestSelfObservabilityNamingNoCollision:
     def test_no_internal_metric_name_collides_with_legacy_contract(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-        """FR-037: this feature introduces no NEW Prometheus metric name at
-        all in the emitted response — every name in the output is one of
+        """FR-037: no new Prometheus metric names are introduced
+        for internal observability — every name in the output is one of
         `compatibility-baseline.md` §§2-4's legacy names plus
-        `PhysicalServer_Query`. This is the structural proof: the response
+        `PhysicalServer_Query` and the approved storage additions. The response
         contains no metric whose name isn't already in that fixed set."""
         install_fixture_transport(
             monkeypatch, rawCollector, REDFISH_FIXTURES_DIR / "hpe_gen11" / "fixture.yml", host="192.0.2.12"
@@ -349,6 +349,11 @@ class TestSelfObservabilityNamingNoCollision:
             "PhysicalServer_StorageStatus", "PhysicalServer_StorageHealth",
             "PhysicalServer_LogicalVolumeStatus", "PhysicalServer_LogicalVolumeHealth",
             "PhysicalServer_LogicalVolumeCapacityBytes",
+            # Approved storage families from PR #50 (not internal telemetry).
+            "PhysicalServer_LogicalVolumeDriveMembership",
+            "PhysicalServer_PhysicalDriveCapacityBytes",
+            "PhysicalServer_PhysicalDriveUncorrectedReadErrors",
+            "PhysicalServer_PhysicalDriveUncorrectedWriteErrors",
             "PhysicalServer_NetworkAdapterStatus", "PhysicalServer_NetworkAdapterHealth",
             "PhysicalServer_NetworkPortStatus", "PhysicalServer_NetworkPortHealth",
             "PhysicalServer_NetworkPortLinkStatus", "PhysicalServer_NetworkPortSpeedMbps",

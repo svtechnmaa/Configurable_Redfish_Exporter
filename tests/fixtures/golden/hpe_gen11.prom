@@ -9,10 +9,10 @@ PhysicalServer_State{BiosVersion="U46 v2.20",HostName="fixture-hpe-gen11",Indica
 PhysicalServer_Health{BiosVersion="U46 v2.20",HostName="fixture-hpe-gen11",IndicatorLED="Off",Manufacturer="HPE",Model="ProLiant DL380 Gen11",SKU="SKU-HPE-0001",SerialNumber="SN-HPE-0001",ServerAddress="192.0.2.10",TotalSystemMemoryGiB="256"} 0.0
 # HELP PhysicalServer_PhysicalDriveStatus physical server metal drive status
 # TYPE PhysicalServer_PhysicalDriveStatus gauge
-PhysicalServer_PhysicalDriveStatus{BlockSizeBytes="512",CapacityB="800000000000",CapacityGB="800",HostName="fixture-hpe-gen11",MediaType="SSD",Model="FIXTURE-SSD-800",SerialNumber="SN-DRV-0001",ServerAddress="192.0.2.10"} 0.0
+PhysicalServer_PhysicalDriveStatus{BlockSizeBytes="512",CapacityB="800000000000",CapacityGB="800",HostName="fixture-hpe-gen11",MediaType="SSD",Model="FIXTURE-SSD-800",SerialNumber="SN-DRV-0001",ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1/Drives/1"} 0.0
 # HELP PhysicalServer_PhysicalDriveHealth physical server metal drive health
 # TYPE PhysicalServer_PhysicalDriveHealth gauge
-PhysicalServer_PhysicalDriveHealth{BlockSizeBytes="512",CapacityB="800000000000",CapacityGB="800",HostName="fixture-hpe-gen11",MediaType="SSD",Model="FIXTURE-SSD-800",SerialNumber="SN-DRV-0001",ServerAddress="192.0.2.10"} 0.0
+PhysicalServer_PhysicalDriveHealth{BlockSizeBytes="512",CapacityB="800000000000",CapacityGB="800",HostName="fixture-hpe-gen11",MediaType="SSD",Model="FIXTURE-SSD-800",SerialNumber="SN-DRV-0001",ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1/Drives/1"} 0.0
 # HELP PhysicalServer_MemoryDIMMStatus physical server memory dimm status
 # TYPE PhysicalServer_MemoryDIMMStatus gauge
 PhysicalServer_MemoryDIMMStatus{CapacityMiB="32768",DeviceLocator="PROC1_DIMM1",ErrorCorrection="MultiBitECC",HostName="fixture-hpe-gen11",Manufacturer="Unknown",MemoryType="DRAM",SerialNumber="SN-DIMM-0001",ServerAddress="192.0.2.10"} 0.0
@@ -42,16 +42,16 @@ PhysicalServer_NetworkAdapterStatus{FirmwareVersion="1.0.0",HostName="fixture-hp
 PhysicalServer_LogicalVolumeCapacityBytes{HostName="fixture-hpe-gen11",Id="1",RAIDType="RAID1",ServerAddress="192.0.2.10",URI="/redfish/v1/Systems/1/Storage/ArrayController-1/Volumes/1"} 7.99999999999e+11
 # HELP PhysicalServer_NetworkPortStatus physical network port Status
 # TYPE PhysicalServer_NetworkPortStatus gauge
-PhysicalServer_NetworkPortStatus{HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 0.0
+PhysicalServer_NetworkPortStatus{AdapterURI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000",HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 0.0
 # HELP PhysicalServer_NetworkPortHealth physical network port Health
 # TYPE PhysicalServer_NetworkPortHealth gauge
-PhysicalServer_NetworkPortHealth{HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 0.0
+PhysicalServer_NetworkPortHealth{AdapterURI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000",HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 0.0
 # HELP PhysicalServer_NetworkPortLinkStatus physical network port LinkStatus
 # TYPE PhysicalServer_NetworkPortLinkStatus gauge
-PhysicalServer_NetworkPortLinkStatus{HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 0.0
+PhysicalServer_NetworkPortLinkStatus{AdapterURI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000",HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 0.0
 # HELP PhysicalServer_NetworkPortSpeedMbps physical network port SpeedMbps
 # TYPE PhysicalServer_NetworkPortSpeedMbps gauge
-PhysicalServer_NetworkPortSpeedMbps{HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 10000.0
+PhysicalServer_NetworkPortSpeedMbps{AdapterURI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000",HostName="fixture-hpe-gen11",Id="1",MACAddress="02:00:00:00:10:01",ServerAddress="192.0.2.10",URI="/redfish/v1/Chassis/1/NetworkAdapters/DA000000/Ports/1"} 10000.0
 # HELP PhysicalServer_processorStatus physical server processor status
 # TYPE PhysicalServer_processorStatus gauge
 PhysicalServer_processorStatus{HostName="fixture-hpe-gen11",InstructionSet="x86-64",Manufacturer="Fixture Silicon",MaxSpeedMHz="2400",Model="Fixture CPU Model",ServerAddress="192.0.2.10",Socket="Proc 1",TotalCores="32",TotalThreads="64"} 0.0
