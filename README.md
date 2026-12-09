@@ -67,6 +67,23 @@ There're two ways that you can use Redfish-Exporter:
         |-- HPEProLiantGen9.yml
     ```
 
+The shipped `Common.yml` also selects dedicated schemas for Fujitsu PRIMERGY
+RX2540 M5/M6 and Dell PowerEdge R660. Other Dell models whose reported name
+contains `PowerEdge` use `DellPowerEdge.yml` at lower priority than the existing
+model-specific schemas. This family fallback targets the iDRAC9 layout; it is
+best effort and does not certify every PowerEdge generation or firmware.
+
+The new templates reuse the existing Fujitsu PRIMERGY and Dell R650 metric
+mappings, with discovered chassis URIs for chassis resources. References:
+[Fujitsu iRMC Redfish specification](https://support.ts.fujitsu.com/Search/SWP1249205.asp),
+[Fujitsu specification public mirror, resource tree](https://manualzz.com/doc/62120219/fujitsu-out-of-band-management-and-irmc-manual),
+[RX2540 M6 maintenance manual (iRMC S5)](https://manuals.ts.fujitsu.com/isc_illustrated_spares/content/RX2540_M6/pdf/rx2540m6-umm-en.pdf),
+[Dell R660 technical guide (iDRAC9)](https://i.dell.com/sites/csdocuments/Product_Docs/en/poweredge-r660-technical-guide.pdf),
+and [Dell iDRAC9 6.xx API](https://developer.dell.com/apis/2978/versions/6.xx/docs/0WhatsNew.md).
+Public documentation establishes the controller families and resource layouts;
+exact field availability still depends on firmware and installed hardware.
+These additions have not been verified against live BMCs.
+
 #### Pull metrics from Redfish Exporter
 You need to have Prometheus Server or Victoria Metrics or else, change configuration on config file:
 * For example:

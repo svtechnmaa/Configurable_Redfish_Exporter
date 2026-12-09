@@ -1,0 +1,375 @@
+# Based on FujitsuPRIMERGY.yml; iRMC S5 resource layout.
+# Reference: https://support.ts.fujitsu.com/Search/SWP1249205.asp
+# Firmware-specific fields and live hardware remain unverified.
+Version: 2
+Kind: VendorModelSchema
+Model: Fujitsu PRIMERGY RX2540 M5
+
+Collection:
+  Fast:
+    Resources: [Common]
+  Slow:
+    Resources: [Storage, MemoryDIMM, NetworkAdapter, Processor, Thermal, Power]
+
+Resources:
+  Common:
+    Strategies:
+      - Id: main
+        Kind: object
+        URI: "/redfish/v1/Systems/{{ system_id }}"
+
+  Storage:
+    Strategies:
+      - Id: main
+        Kind: collection
+        URI: "/redfish/v1/Systems/{{ system_id }}/Storage"
+        Members: '$.Members[*]."@odata.id"'
+        Capture:
+          controller_id: "$.Id"
+        Children:
+          LogicalVolume:
+            Strategies:
+              - Id: main
+                Kind: collection
+                URIFrom:
+                  ParentPath: '$.Volumes."@odata.id"'
+                Members: '$.Members[*]."@odata.id"'
+              - Id: fallback
+                Kind: collection
+                URI: "/redfish/v1/Systems/{{ system_id }}/Storage/{{ controller_id }}/Volumes"
+                Members: '$.Members[*]."@odata.id"'
+
+          PhysicalDrive:
+            Strategies:
+              - Id: main
+                Kind: inline-collection
+                Members: "$.Drives[*]"
+
+  MemoryDIMM:
+    Strategies:
+      - Id: main
+        Kind: collection
+        URI: "/redfish/v1/Systems/{{ system_id }}/Memory"
+        Members: '$.Members[*]."@odata.id"'
+
+  NetworkAdapter:
+    Strategies:
+      - Id: main
+        Kind: collection
+        URI: "{{ chassis_uri }}/NetworkAdapters"
+        Members: '$.Members[*]."@odata.id"'
+        Capture:
+          adapter_id: "$.Id"
+        Children:
+          PhysicalPort:
+            Strategies:
+              - Id: linked-ports
+                Kind: collection
+                URIFrom:
+                  ParentPath: '$.NetworkPorts."@odata.id"'
+                Members: '$.Members[*]."@odata.id"'
+              - Id: standard-ports
+                Kind: collection
+                URIFrom:
+                  ParentPath: '$.Ports."@odata.id"'
+                Members: '$.Members[*]."@odata.id"'
+              - Id: fallback
+                Kind: collection
+                URI: "{{ chassis_uri }}/NetworkAdapters/{{ adapter_id }}/NetworkPorts"
+                Members: '$.Members[*]."@odata.id"'
+
+  Processor:
+    Strategies:
+      - Id: main
+        Kind: collection
+        URI: "/redfish/v1/Systems/{{ system_id }}/Processors"
+        Members: '$.Members[*]."@odata.id"'
+
+  Thermal:
+    Strategies:
+      - Id: main
+        Kind: object
+        URI: "{{ chassis_uri }}/Thermal"
+        Children:
+          Fans:
+            Strategies:
+              - Id: main
+                Kind: inline-collection
+                Members: "$.Fans[*]"
+          Temperatures:
+            Strategies:
+              - Id: main
+                Kind: inline-collection
+                Members: "$.Temperatures[*]"
+
+  Power:
+    Strategies:
+      - Id: main
+        Kind: object
+        URI: "{{ chassis_uri }}/Power"
+        Children:
+          PowerSupplies:
+            Strategies:
+              - Id: main
+                Kind: inline-collection
+                Members: "$.PowerSupplies[*]"
+          PowerControl:
+            Strategies:
+              - Id: main
+                Kind: inline-collection
+                Members: "$.PowerControl[*]"
+
+Components:
+  Common:
+    Records: {Resource: Common, Select: object}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      AssetTag: {Type: string, Select: [{Path: "$.AssetTag"}]}
+      BiosVersion: {Type: string, Select: [{Path: "$.BiosVersion"}]}
+      HostName: {Type: string, Select: [{Path: "$.HostName"}]}
+      Manufacturer: {Type: string, Select: [{Path: "$.Manufacturer"}]}
+      Model: {Type: string, Select: [{Path: "$.Model"}]}
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+      SKU: {Type: string, Select: [{Path: "$.SKU"}]}
+      SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+      UUID: {Type: string, Select: [{Path: "$.UUID"}]}
+      SystemType: {Type: string, Select: [{Path: "$.SystemType"}]}
+      IndicatorLED: {Type: string, Select: [{Path: "$.IndicatorLED"}]}
+      PowerState: {Type: string, Select: [{Path: "$.PowerState"}]}
+      TotalSystemMemoryGiB: {Type: number, Select: [{Path: "$.MemorySummary.TotalSystemMemoryGiB"}]}
+      MemoryHealthRollupStatus: {Type: string, Select: [{Path: "$.MemorySummary.Status.HealthRollup"}]}
+      ProcessorCountSummary: {Type: number, Select: [{Path: "$.ProcessorSummary.Count"}]}
+      ProcessorModelSummary: {Type: string, Select: [{Path: "$.ProcessorSummary.Model"}]}
+      ProcessorHealthRollupStatus: {Type: string, Select: [{Path: "$.ProcessorSummary.Status.HealthRollup"}]}
+      Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+  Storage:
+    Records: {Resource: Storage, Select: members}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      URI: {Type: string, Select: [{Path: '$."@odata.id"'}]}
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+      Description: {Type: string, Select: [{Path: "$.Description"}]}
+      Model: {Type: string, Select: [{Path: "$.StorageControllers[0].Model"}, {Path: "$.Model"}]}
+      Manufacturer: {Type: string, Select: [{Path: "$.StorageControllers[0].Manufacturer"}]}
+      SerialNumber: {Type: string, Select: [{Path: "$.StorageControllers[0].SerialNumber"}, {Path: "$.SerialNumber"}]}
+      FirmwareVersion: {Type: string, Select: [{Path: "$.StorageControllers[0].FirmwareVersion"}]}
+      Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+    Children:
+      LogicalVolume:
+        Records: {Resource: Storage.LogicalVolume, Select: members}
+        Identity: {Select: [{Path: "$.Id"}]}
+        Fields:
+          URI: {Type: string, Select: [{Path: '$."@odata.id"'}]}
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          Description: {Type: string, Select: [{Path: "$.Description"}]}
+          RAIDType: {Type: string, Select: [{Path: "$.RAIDType"}]}
+          VolumeType: {Type: string, Select: [{Path: "$.VolumeType"}]}
+          CapacityBytes: {Type: number, Select: [{Path: "$.CapacityBytes"}]}
+          BlockSizeBytes: {Type: number, Select: [{Path: "$.BlockSizeBytes"}]}
+          OptimumIOSizeBytes: {Type: number, Select: [{Path: "$.OptimumIOSizeBytes"}]}
+          # Match reference @odata.id to this controller's PhysicalDrive.URI.
+          # Keep references inline: do not fetch drives again per volume.
+          DriveReferences: {Type: object, Select: [{Path: "$.Links.Drives"}]}
+          Operations: {Type: object, Select: [{Path: "$.Operations"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+      PhysicalDrive:
+        Records: {Resource: Storage.PhysicalDrive, Select: members}
+        Identity: {Select: [{Path: "$.Id"}]}
+        Fields:
+          UncorrectedReadErrors: {Type: number, Select: [{Path: "$.UncorrectedReadErrors"}]}
+          UncorrectedWriteErrors: {Type: number, Select: [{Path: "$.UncorrectedWriteErrors"}]}
+          URI: {Type: string, Select: [{Path: '$."@odata.id"'}]}
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          Model: {Type: string, Select: [{Path: "$.Model"}]}
+          Manufacturer: {Type: string, Select: [{Path: "$.Manufacturer"}]}
+          SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+          PartNumber: {Type: string, Select: [{Path: "$.PartNumber"}]}
+          FirmwareVersion: {Type: string, Select: [{Path: "$.Revision"}]}
+          CapacityBytes: {Type: number, Select: [{Path: "$.CapacityBytes"}]}
+          CapacityB: {Type: number, Select: [{Path: "$.CapacityBytes"}]}
+          CapacityGB:
+            Type: number
+            Select:
+              - Path: "$.CapacityBytes"
+                Transforms:
+                  - Op: divide
+                    Value: 1000000000
+          BlockSizeBytes: {Type: number, Select: [{Path: "$.BlockSizeBytes"}]}
+          MediaType: {Type: string, Select: [{Path: "$.MediaType"}]}
+          Protocol: {Type: string, Select: [{Path: "$.Protocol"}]}
+          RotationSpeedRPM: {Type: number, Select: [{Path: "$.RotationSpeedRPM"}]}
+          NegotiatedSpeedGbs: {Type: number, Select: [{Path: "$.NegotiatedSpeedGbs"}]}
+          CapableSpeedGbs: {Type: number, Select: [{Path: "$.CapableSpeedGbs"}]}
+          FailurePredicted: {Type: boolean, Select: [{Path: "$.FailurePredicted"}]}
+          PredictedMediaLifeLeftPercent: {Type: number, Select: [{Path: "$.PredictedMediaLifeLeftPercent"}]}
+          HotspareType: {Type: string, Select: [{Path: "$.HotspareType"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+  MemoryDIMM:
+    Records: {Resource: MemoryDIMM, Select: members}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+      DeviceLocator: {Type: string, Select: [{Path: "$.DeviceLocator"}]}
+      Manufacturer: {Type: string, Select: [{Path: "$.Manufacturer"}]}
+      SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+      PartNumber: {Type: string, Select: [{Path: "$.PartNumber"}]}
+      MemoryType: {Type: string, Select: [{Path: "$.MemoryType"}]}
+      MemoryDeviceType: {Type: string, Select: [{Path: "$.MemoryDeviceType"}]}
+      CapacityMiB: {Type: number, Select: [{Path: "$.CapacityMiB"}]}
+      OperatingSpeedMhz: {Type: number, Select: [{Path: "$.OperatingSpeedMhz"}]}
+      BusWidthBits: {Type: number, Select: [{Path: "$.BusWidthBits"}]}
+      DataWidthBits: {Type: number, Select: [{Path: "$.DataWidthBits"}]}
+      RankCount: {Type: number, Select: [{Path: "$.RankCount"}]}
+      ErrorCorrection: {Type: string, Select: [{Path: "$.ErrorCorrection"}]}
+      MemoryLocation: {Type: object, Select: [{Path: "$.MemoryLocation"}]}
+      Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+  NetworkAdapter:
+    Records: {Resource: NetworkAdapter, Select: members}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      URI: {Type: string, Select: [{Path: '$."@odata.id"'}]}
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+      Model: {Type: string, Select: [{Path: "$.Model"}, {Path: "$.Name"}]}
+      Manufacturer: {Type: string, Select: [{Path: "$.Manufacturer"}]}
+      SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+      PartNumber: {Type: string, Select: [{Path: "$.PartNumber"}]}
+      FirmwareVersion: {Type: string, Select: [{Path: "$.Controllers[0].FirmwarePackageVersion"}]}
+      Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+    Children:
+      PhysicalPort:
+        Records: {Resource: NetworkAdapter.PhysicalPort, Select: members}
+        Identity: {Select: [{Path: "$.Id"}]}
+        Fields:
+          URI: {Type: string, Select: [{Path: '$."@odata.id"'}]}
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          MACAddress: {Type: string, Select: [{Path: "$.AssociatedNetworkAddresses[0]"}, {Path: "$.Ethernet.AssociatedMACAddresses[0]"}]}
+          PortNumber: {Type: string, Select: [{Path: "$.PhysicalPortNumber"}]}
+          SpeedMbps: {Type: number, Select: [{Path: "$.CurrentLinkSpeedMbps"}]}
+          LinkStatus: {Type: string, Select: [{Path: "$.LinkStatus"}]}
+          ActiveLinkTechnology: {Type: string, Select: [{Path: "$.ActiveLinkTechnology"}]}
+          FlowControlStatus: {Type: string, Select: [{Path: "$.FlowControlStatus"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+          LinkCode:
+            Type: number
+            Select:
+              - Path: "$.LinkStatus"
+                Transforms:
+                  - Op: map
+                    Values:
+                      Up: 0
+                      LinkUp: 0
+                      Down: 2
+                      LinkDown: 2
+                      NoLink: 2
+                    Default: 99
+
+          PortHealthCode:
+            Type: number
+            Select:
+              - Path: "$.Status.Health"
+                Transforms:
+                  - Op: map
+                    Values:
+                      OK: 0
+                      Warning: 1
+                      Critical: 2
+                      Unknown: 99
+                    Default: 99
+
+          PortStateCode:
+            Type: number
+            Select:
+              - Path: "$.Status.State"
+                Transforms:
+                  - Op: map
+                    Values:
+                      Enabled: 0
+                      Warning: 1
+                      Disabled: 2
+                      Offline: 2
+                      StandbyOffline: 2
+                      UnavailableOffline: 2
+                      Absent: 2
+                      GoodInUse: 0
+                      Unknown: 99
+                    Default: 99
+
+  Processor:
+    Records: {Resource: Processor, Select: members}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+      Manufacturer: {Type: string, Select: [{Path: "$.Manufacturer"}]}
+      Model: {Type: string, Select: [{Path: "$.Model"}]}
+      Socket: {Type: string, Select: [{Path: "$.Socket"}]}
+      MaxSpeedMHz: {Type: number, Select: [{Path: "$.MaxSpeedMHz"}]}
+      TotalCores: {Type: number, Select: [{Path: "$.TotalCores"}]}
+      TotalThreads: {Type: number, Select: [{Path: "$.TotalThreads"}]}
+      InstructionSet: {Type: string, Select: [{Path: "$.InstructionSet"}]}
+      ProcessorType: {Type: string, Select: [{Path: "$.ProcessorType"}]}
+      ProcessorArchitecture: {Type: string, Select: [{Path: "$.ProcessorArchitecture"}]}
+      Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+  Thermal:
+    Records: {Resource: Thermal, Select: object}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+    Children:
+      Fans:
+        Records: {Resource: Thermal.Fans, Select: members}
+        Identity: {Select: [{Path: "$.MemberId"}]}
+        Fields:
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          Reading: {Type: number, Select: [{Path: "$.Reading"}]}
+          ReadingUnits: {Type: string, Select: [{Path: "$.ReadingUnits"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+      Temperatures:
+        Records: {Resource: Thermal.Temperatures, Select: members}
+        Identity: {Select: [{Path: "$.MemberId"}]}
+        Fields:
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          PhysicalContext: {Type: string, Select: [{Path: "$.PhysicalContext"}]}
+          ReadingCelsius: {Type: number, Select: [{Path: "$.ReadingCelsius"}]}
+          SensorNumber: {Type: number, Select: [{Path: "$.SensorNumber"}]}
+          UpperThresholdCritical: {Type: number, Select: [{Path: "$.UpperThresholdCritical"}]}
+          UpperThresholdFatal: {Type: number, Select: [{Path: "$.UpperThresholdFatal"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+  Power:
+    Records: {Resource: Power, Select: object}
+    Identity: {Select: [{Path: "$.Id"}]}
+    Fields:
+      Name: {Type: string, Select: [{Path: "$.Name"}]}
+    Children:
+      PowerSupplies:
+        Records: {Resource: Power.PowerSupplies, Select: members}
+        Identity: {Select: [{Path: "$.MemberId"}]}
+        Fields:
+          Name: {Type: string, Select: [{Path: "$.Name"}]}
+          Model: {Type: string, Select: [{Path: "$.Model"}]}
+          Manufacturer: {Type: string, Select: [{Path: "$.Manufacturer"}]}
+          SerialNumber: {Type: string, Select: [{Path: "$.SerialNumber"}]}
+          PowerSupplyType: {Type: string, Select: [{Path: "$.PowerSupplyType"}]}
+          PowerCapacityWatts: {Type: number, Select: [{Path: "$.PowerCapacityWatts"}]}
+          LastPowerOutputWatts: {Type: number, Select: [{Path: "$.LastPowerOutputWatts"}]}
+          PowerOutputWatts: {Type: number, Select: [{Path: "$.PowerOutputWatts"}]}
+          LineInputVoltage: {Type: number, Select: [{Path: "$.LineInputVoltage"}]}
+          LineInputVoltageType: {Type: string, Select: [{Path: "$.LineInputVoltageType"}]}
+          Status: {Type: status, Select: [{Path: "$.Status"}]}
+
+      PowerControl:
+        Records: {Resource: Power.PowerControl, Select: members}
+        Identity: {Select: [{Path: "$.MemberId"}]}
+        Fields:
+          PowerCapacityWatts: {Type: number, Select: [{Path: "$.PowerCapacityWatts"}]}
+          PowerConsumedWatts: {Type: number, Select: [{Path: "$.PowerConsumedWatts"}]}
+          PowerMetrics: {Type: object, Select: [{Path: "$.PowerMetrics"}]}
