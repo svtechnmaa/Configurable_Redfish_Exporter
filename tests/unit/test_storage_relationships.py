@@ -137,7 +137,7 @@ async def test_unsupported_volume_collection_does_not_hide_standalone_drives(mod
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize('model', [name for name in MODELS if name != 'FujitsuPRIMERGY.yml'])
+@pytest.mark.parametrize('model', [name for name in MODELS if not name.startswith('FujitsuPRIMERGY')])
 async def test_alternate_reference_selector_and_missing_drive_uri(model):
     schema = load_schema_file(SCHEMAS / model)
     routes, volumes, drive_uris = storage_fixture(model, False)

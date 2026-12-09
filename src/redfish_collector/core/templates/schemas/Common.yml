@@ -1,9 +1,4 @@
-# Migrated to v2 (T021/T046, cut over atomically with the router rewire).
-# Bootstrap/selection now use the explicit, self-contained contract in
-# contracts/schema-format-contract.md. HPE Gen11 and Dell R650 are migrated
-# to v2 vendor-model shape; every other currently-shipped model remains v1
-# shape, loaded permanently through the mixed-version bridge (contract §7)
-# — no behavior change for those models.
+# Bootstrap and model selection for the shipped v2 vendor schemas.
 Version: 2
 Kind: CommonSchema
 Bootstrap:
@@ -65,3 +60,24 @@ ModelSchemas:
     ManufacturerRegex: "Dell"
     ModelRegex: "R6515"
     Schema: DellPowerEdgeR6515.yml
+  - Id: fujitsu-rx2540-m5
+    Priority: 80
+    ManufacturerRegex: '(?i)Fujitsu'
+    ModelRegex: '(?i)\bRX2540\s+M5\b'
+    Schema: FujitsuPRIMERGYRX2540M5.yml
+  - Id: fujitsu-rx2540-m6
+    Priority: 80
+    ManufacturerRegex: '(?i)Fujitsu'
+    ModelRegex: '(?i)\bRX2540\s+M6\b'
+    Schema: FujitsuPRIMERGYRX2540M6.yml
+  - Id: dell-r660
+    Priority: 80
+    ManufacturerRegex: '(?i)Dell'
+    ModelRegex: '(?i)\bR660\b'
+    Schema: DellPowerEdgeR660.yml
+  # Specific Dell models always take precedence over this family fallback.
+  - Id: dell-poweredge
+    Priority: 10
+    ManufacturerRegex: '(?i)Dell'
+    ModelRegex: '(?i)\bPowerEdge\b'
+    Schema: DellPowerEdge.yml

@@ -34,6 +34,12 @@ SHIPPED_MODELS = [
     ("DellPowerEdgeR650.yml", "Dell Inc.", "PowerEdge R650"),
     ("DellPowerEdgeR6515.yml", "Dell Inc.", "PowerEdge R6515"),
     ("DellPowerEdgeR750.yml", "Dell Inc.", "PowerEdge R750"),
+    ("DellPowerEdgeR660.yml", "Dell Inc.", "PowerEdge R660"),
+    ("DellPowerEdge.yml", "Dell Inc.", "PowerEdge"),
+    ("DellPowerEdge.yml", "Dell Inc.", "PowerEdge R760"),
+    ("DellPowerEdge.yml", "Dell Inc.", "PowerEdge R660xs"),
+    ("FujitsuPRIMERGYRX2540M5.yml", "FUJITSU", "PRIMERGY RX2540 M5"),
+    ("FujitsuPRIMERGYRX2540M6.yml", "FUJITSU", "PRIMERGY RX2540 M6"),
 ]
 
 
