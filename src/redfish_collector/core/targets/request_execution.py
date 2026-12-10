@@ -95,6 +95,29 @@ def _is_retryable_status(status: int) -> bool:
     return status == 429 or (_RETRYABLE_STATUSES_START <= status <= _RETRYABLE_STATUSES_END)
 
 
+# Not resource-scoped even though 4xx: 401 is the shared session, 403 is
+# returned by some BMC firmware for an expired/invalid session too, 407 the
+# proxy, 408 a transport timeout, 429 BMC-wide throttling (and retried).
+_SHARED_4XX_STATUSES = frozenset({401, 403, 407, 408, 429})
+
+
+def resource_scoped_http_status(exc: BaseException) -> Optional[int]:
+    """The HTTP status when `exc` is `bounded_fetch`'s terminal, non-retried
+    client-error response for ONE resource (404 for a URI this BMC does not
+    serve, 405, 410, ...); otherwise `None`.
+    Structured (exception types and status), never message text. Deadline,
+    retries-exhausted (5xx/429/connection), containment, size-bound and
+    session (401/403) failures all return `None`."""
+    if not isinstance(exc, RequestExecutionError) or isinstance(exc, DeadlineExceededError):
+        return None
+    cause = exc.__cause__
+    if not isinstance(cause, ClientResponseError) or cause.status is None:
+        return None
+    if 400 <= cause.status < 500 and cause.status not in _SHARED_4XX_STATUSES:
+        return cause.status
+    return None
+
+
 def compute_backoff_seconds(attempt: int, *, base: float, cap: float) -> float:
     return min(base * (2 ** (attempt - 1)), cap)
 

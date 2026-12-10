@@ -9,6 +9,7 @@ real, authenticated, dispatcher-bounded `fetch`.
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any, Optional
 
@@ -19,6 +20,7 @@ from .executor import ExecutedRecord, ExecutorError, FetchFunc, TelemetryReducer
 from .legacy import collect_legacy_lane, derive_serverid_from_system_uri, select_legacy_vendor_schema
 from .models import CommonSchemaV2, LegacySchema, VendorModelSchemaV2
 from .selection import SchemaSelectionError, select_v2_model_schema
+from ..security.redaction import safe_exception_summary
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,7 @@ async def collect_v2_resources(
     pagination_next_link_paths: tuple[str, ...] = ('$."Members@odata.nextLink"', '$."@odata.nextLink"'),
     pagination_max_pages: int = 50,
     max_members: int = 4096,
+    diagnostic_fields: Optional[dict[str, Any]] = None,
 ) -> dict[str, list[ExecutedRecord]]:
     """Executes exactly the resources in `lane_resources` (a lane's Fast or
     Slow resource list) and their declared Children, recursively. `batch_size`
@@ -43,9 +46,22 @@ async def collect_v2_resources(
     `pagination_next_link_paths`/`pagination_max_pages`/`max_members` are
     `Safety.Pagination`/`Safety.CollectionLimits` from the selected vendor
     schema's top-level `CommonSchema` (`contracts/schema-format-contract.md`
-    §1) — see `executor._resolve_members`/`_collect_paginated_member_refs`."""
+    §1) — see `executor._resolve_members`/`_collect_paginated_member_refs`.
+
+    `diagnostic_fields` (target/profile/cycle_id/lane, from the caller) are
+    added to the one `optional_resource_omitted` line per omitted resource."""
     resource_raw_by_name: dict[str, Any] = {}
     executed: dict[str, list[ExecutedRecord]] = {}
+    reported_children: set[str] = set()
+
+    def child_omitted(path: str, exc: ExecutorError) -> None:
+        # Only HTTP-caused omissions are reported (a missing link or an
+        # unmatched `When` is normal schema flow), once per child path per
+        # lane pass — never once per parent record.
+        if path not in reported_children and _http_status(exc) is not None:
+            reported_children.add(path)
+            _log_optional_resource_omitted(path, exc, diagnostic_fields)
+
     for name in lane_resources:
         resource = vendor_schema.resources[name]
         try:
@@ -54,6 +70,13 @@ async def collect_v2_resources(
                 telemetry_reducer=telemetry_reducer, batch_size=batch_size,
                 pagination_next_link_paths=pagination_next_link_paths,
                 pagination_max_pages=pagination_max_pages, max_members=max_members,
+            )
+            await execute_children(
+                resource, records, fetch=fetch, context=context, resource_raw_by_name=resource_raw_by_name,
+                telemetry_reducer=telemetry_reducer, max_depth=max_depth, batch_size=batch_size,
+                pagination_next_link_paths=pagination_next_link_paths,
+                pagination_max_pages=pagination_max_pages, max_members=max_members,
+                on_child_omitted=child_omitted,
             )
         except ExecutorError as exc:
             # `Required` (contract §5): a required resource's failure is
@@ -67,19 +90,50 @@ async def collect_v2_resources(
             # "Optional resource failure omits that resource."
             if resource.required:
                 raise
-            logger.warning("optional resource %r failed and was omitted: %s", name, exc)
+            _log_optional_resource_omitted(name, exc, diagnostic_fields)
             executed[name] = []
             continue
-        await execute_children(
-            resource, records, fetch=fetch, context=context, resource_raw_by_name=resource_raw_by_name,
-            telemetry_reducer=telemetry_reducer, max_depth=max_depth, batch_size=batch_size,
-            pagination_next_link_paths=pagination_next_link_paths,
-            pagination_max_pages=pagination_max_pages, max_members=max_members,
-        )
         executed[name] = records
         if records:
             resource_raw_by_name[name] = records[0].raw
     return executed
+
+
+def _cause_chain(exc: BaseException) -> list[BaseException]:
+    chain, seen = [exc], {id(exc)}
+    while chain[-1].__cause__ is not None and id(chain[-1].__cause__) not in seen:
+        chain.append(chain[-1].__cause__)
+        seen.add(id(chain[-1]))
+    return chain
+
+
+def _http_status(exc: BaseException) -> Optional[int]:
+    """First integer `status` on the structured cause chain, if any."""
+    for item in _cause_chain(exc):
+        status = getattr(item, "status", None)
+        if isinstance(status, int):
+            return status
+    return None
+
+
+def _log_optional_resource_omitted(name: str, exc: ExecutorError, diagnostic_fields: Optional[dict[str, Any]]) -> None:
+    """One line per omitted optional resource (not per member/strategy).
+    `http_status`/`root_error_type` come from the structured cause chain;
+    the message is the redacted, length-bounded summary."""
+    chain = _cause_chain(exc)
+    root = chain[-1]
+    http_status = _http_status(exc)
+    fields = {
+        **(diagnostic_fields or {}),
+        "event": "optional_resource_omitted",
+        "resource": name,
+        "strategy": getattr(exc, "strategy", None),
+        "http_status": http_status,
+        "error_type": type(exc).__name__,
+        "root_error_type": type(root).__name__,
+        "error_message": safe_exception_summary(exc),
+    }
+    logger.warning("Optional resource omitted: %s", json.dumps(fields, sort_keys=True, default=str), extra=fields)
 
 
 def extract_v2_components(
@@ -201,6 +255,7 @@ async def collect_v2_target(
     legacy_follow_redirects: bool = True,
     batch_size: int = DEFAULT_BATCH_SIZE,
     max_depth: int = 4,
+    diagnostic_fields: Optional[dict[str, Any]] = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Dispatches to either the v2 executor or the permanent v1 bridge, for
     exactly one lane ("fast" or "slow"). Returns the component-extraction
@@ -246,6 +301,7 @@ async def collect_v2_target(
                 pagination_next_link_paths=common.safety.pagination_next_link_paths,
                 pagination_max_pages=common.safety.pagination_max_pages,
                 max_members=common.safety.max_members,
+                diagnostic_fields=diagnostic_fields,
             )
         except ExecutorError as exc:
             raise TargetSelectionError(f"resource collection failed: {exc}") from exc

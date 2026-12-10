@@ -17,6 +17,7 @@ from ..debug.raw_capture import RawCapture, RawAttempt, active_capture
 from ..lanes.fast import FastLaneError, run_fast_lane
 from ..lanes.slow import SlowLaneError, run_slow_lane
 from ..rawCollector import fetch as raw_fetch
+from ..schema.executor import ResourceUnavailableError
 from ..schema.legacy import collect_legacy_lane, LEGACY_FAST_COMPONENTS
 from ..schema.models import CommonSchemaV2, SafetyConfig, VendorModelSchemaV2, LegacySchema
 from ..schema.pipeline import TargetSelectionError, bootstrap_and_select
@@ -26,6 +27,7 @@ from ..security.redaction import safe_exception_summary
 from ..security.same_target import format_host_for_url
 from .login import LoginFailedError, login_and_get_token
 from .refresh_context import Lane, TargetRefreshContext, log_slow_collection_failed, run_as_cycle_owned_request
+from .request_execution import RequestExecutionError, resource_scoped_http_status
 from .target_state import Target
 
 
@@ -216,6 +218,11 @@ def make_run_lane(
 
         lane_state = target.fast if lane == Lane.FAST else target.slow
         run_lane_job = run_fast_lane if lane == Lane.FAST else run_slow_lane
+        # Slow resources are independent components: a resource-scoped HTTP
+        # failure joins strategy fallback / optional omission there. Fast
+        # (Common, the target-up signal) and the shared bootstrap keep
+        # every HTTP failure lane-fatal, unchanged.
+        collection_fetch = resource_scoped_fetch(fetch) if lane == Lane.SLOW else fetch
         try:
             try:
                 await ensure_bootstrap(context, fetch, lane)
@@ -240,7 +247,9 @@ def make_run_lane(
             # above — bootstrap/model selection run at most once per cycle
             # regardless of how many Fast/Slow lane calls follow.
             snapshot = await run_lane_job(
-                common_schema, fetch=fetch,
+                common_schema, fetch=collection_fetch,
+                diagnostic_fields={"target": context.target_key[0], "profile": context.target_key[1],
+                                   "cycle_id": context.cycle_id, "lane": lane_name},
                 legacy_lane_collector=collect_legacy_lane, legacy_session=context.session,
                 legacy_semaphore=context.local_semaphore, legacy_token=context.token or "",
                 legacy_log_level="info", server_address=canonical,
@@ -416,6 +425,25 @@ def make_run_lane(
                 capture.write()
 
     return run_with_capture
+
+
+def resource_scoped_fetch(fetch: Callable[[str], Any]) -> Callable[[str], Any]:
+    """Schema-collection fetch boundary: translates ONLY a resource-scoped
+    HTTP failure (`resource_scoped_http_status`) into the executor's
+    `ResourceUnavailableError`, chained to the original transport error.
+    Every other exception (401 session, deadline, retries exhausted,
+    containment, size bound, cancellation, bugs) propagates unchanged."""
+
+    async def scoped(url: str) -> Any:
+        try:
+            return await fetch(url)
+        except RequestExecutionError as exc:
+            status = resource_scoped_http_status(exc)
+            if status is None:
+                raise
+            raise ResourceUnavailableError(safe_exception_summary(exc), status=status) from exc
+
+    return scoped
 
 
 def _classify_bootstrap_failure(exc: BaseException) -> str:
