@@ -10,9 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from jinja2 import Template
-
-from .executor import ExecutorError, FetchFunc, _jsonpath_all, _jsonpath_first
+from .executor import ExecutorError, FetchFunc, _jsonpath_all, _jsonpath_first, render_uri_template
 from .models import CommonSchemaV2
 
 
@@ -30,7 +28,7 @@ async def discover_bootstrap(common: CommonSchemaV2, fetch: FetchFunc) -> tuple[
             value = common.bootstrap.service_root_fallbacks.get(name)
         captures[name] = value
 
-    systems_collection_uri = Template(common.bootstrap.system_collection_uri).render(captures)
+    systems_collection_uri = render_uri_template(common.bootstrap.system_collection_uri, captures)
     systems_collection = await fetch(systems_collection_uri)
     member_refs = _jsonpath_all(common.bootstrap.system_members, systems_collection)
     member_uris = [m["@odata.id"] if isinstance(m, dict) else m for m in member_refs]
@@ -60,7 +58,7 @@ async def discover_bootstrap(common: CommonSchemaV2, fetch: FetchFunc) -> tuple[
     # "Optional capability; skipped when the capture is absent" describes.
     if common.bootstrap.chassis_collection_uri and captures.get("chassis_collection"):
         try:
-            chassis_collection_uri = Template(common.bootstrap.chassis_collection_uri).render(captures)
+            chassis_collection_uri = render_uri_template(common.bootstrap.chassis_collection_uri, captures)
             chassis_collection = await fetch(chassis_collection_uri)
             chassis_refs = _jsonpath_all(common.bootstrap.chassis_members, chassis_collection)
             chassis_uris = [m["@odata.id"] if isinstance(m, dict) else m for m in chassis_refs]
@@ -74,7 +72,7 @@ async def discover_bootstrap(common: CommonSchemaV2, fetch: FetchFunc) -> tuple[
 
     if common.bootstrap.manager_collection_uri:
         try:
-            manager_collection_uri = Template(common.bootstrap.manager_collection_uri).render(captures)
+            manager_collection_uri = render_uri_template(common.bootstrap.manager_collection_uri, captures)
             manager_collection = await fetch(manager_collection_uri)
             manager_refs = _jsonpath_all(common.bootstrap.manager_members, manager_collection)
             manager_uris = [m["@odata.id"] if isinstance(m, dict) else m for m in manager_refs]

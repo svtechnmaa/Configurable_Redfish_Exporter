@@ -5,7 +5,9 @@ Consumes normalized `Resources`/`Strategies`/`Components`/`Fields` from
 Decoupled from the concrete HTTP/session/dispatcher layer: callers supply an
 async `fetch(url) -> dict` callable (already same-target/redirect-contained,
 retried, size-bounded — those are `rawCollector`/`security` concerns, not
-the executor's). A `telemetry_reducer` callable is injected for
+the executor's). `fetch` reports a failure scoped to the requested resource
+by raising `ExecutorError` (normally `ResourceUnavailableError`); anything
+else it raises is not resource-scoped and propagates unchanged. A `telemetry_reducer` callable is injected for
 `Kind: telemetry-reports` strategies; the executor never reduces telemetry
 itself (`telemetry/reports.py` owns that, T050).
 """
@@ -13,9 +15,11 @@ itself (`telemetry/reports.py` owns that, T050).
 from __future__ import annotations
 
 import logging
+import re
 
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
+from urllib.parse import urlsplit, urlunsplit
 
 from jinja2 import Template
 
@@ -45,6 +49,45 @@ _DEFAULT_MAX_MEMBERS = 4096
 
 class ExecutorError(Exception):
     """A resource has no successful strategy, or a required-lane failure."""
+
+
+class ResourceUnavailableError(ExecutorError):
+    """Raised by an injected `fetch` for a failure scoped to the one
+    requested resource (e.g. HTTP 404 for a URI this BMC does not serve).
+    Being an `ExecutorError`, it takes part in strategy fallback and
+    optional-resource omission like any other strategy failure. `fetch`
+    contract: any OTHER exception (session, deadline, containment,
+    cancellation, programming error) is not resource-scoped and propagates
+    unchanged. The original transport exception stays on `__cause__`."""
+
+    def __init__(self, message: str, *, status: Optional[int] = None) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+_DUPLICATE_SEPARATORS = re.compile(r"/{2,}")
+
+
+def render_uri_template(template: str, context: dict[str, Any]) -> str:
+    """Renders an exporter-composed URI template. A captured link ending in
+    `/` (`/redfish/v1/Chassis/1/`) composed with `/NetworkAdapters` would
+    otherwise request `/redfish/v1/Chassis/1//NetworkAdapters`.
+
+    Collapses repeated `/` in the PATH component only: scheme, authority
+    (IPv6, port, userinfo — still rejected by same-target validation),
+    query, fragment, percent-encoding and dot segments are left exactly as
+    rendered, and a URI with no repeated separator is returned unchanged.
+    Only template output passes through here — links the BMC supplies
+    (`@odata.id` members, `URIFrom.*`, pagination, redirects) are used
+    verbatim."""
+    uri = Template(template).render(context)
+    parts = urlsplit(uri)
+    # `urlsplit` silently strips whitespace/control characters; only a URI
+    # that round-trips unchanged is rewritten, so anything else still reaches
+    # same-target validation exactly as rendered.
+    if "//" not in parts.path or urlunsplit(parts) != uri:
+        return uri
+    return urlunsplit(parts._replace(path=_DUPLICATE_SEPARATORS.sub("/", parts.path)))
 
 
 def _jsonpath_first(expr: str, data: Any) -> Any:
@@ -101,7 +144,8 @@ async def execute_resource(
     (`contracts/schema-format-contract.md` §1) — see `_resolve_members`."""
     resource_path = resource_path or resource.name
     fetch = resource_fetch(fetch, resource_path)
-    last_error: Optional[str] = None
+    last_error: Optional[ExecutorError] = None
+    last_strategy: Optional[str] = None
     for strategy in resource.strategies:
         try:
             records = await _execute_strategy(
@@ -121,16 +165,20 @@ async def execute_resource(
                 continue
             return records
         except ExecutorError as exc:
-            last_error = str(exc)
+            last_error, last_strategy = exc, strategy.id
             continue
-    raise ExecutorError(f"no strategy succeeded (last: {last_error})")
+    # Chained to the last strategy's own error so its structured cause
+    # (e.g. the HTTP status) stays available to callers and diagnostics.
+    error = ExecutorError(f"no strategy succeeded (last: {last_error})")
+    error.strategy = last_strategy
+    raise error from last_error
 
 
 def _resolve_uri(
     strategy: StrategyDef, *, context: dict[str, Any], resource_raw_by_name: dict[str, Any], parent_body: Any = None
 ) -> Optional[str]:
     if strategy.uri_template is not None:
-        return Template(strategy.uri_template).render(context)
+        return render_uri_template(strategy.uri_template, context)
     if strategy.uri_from_capture is not None:
         value = context.get(strategy.uri_from_capture)
         if not value:
@@ -340,6 +388,7 @@ async def execute_children(
     pagination_next_link_paths: tuple[str, ...] = _DEFAULT_PAGINATION_NEXT_LINK_PATHS,
     pagination_max_pages: int = _DEFAULT_PAGINATION_MAX_PAGES,
     max_members: int = _DEFAULT_MAX_MEMBERS,
+    on_child_omitted: Optional[Callable[[str, ExecutorError], None]] = None,
 ) -> None:
     """Populates `record.children[name]` for every declared child resource,
     scoped per-parent-record (the deterministic join rule — no cross-parent
@@ -382,7 +431,16 @@ async def execute_children(
                     pagination_max_pages=pagination_max_pages,
                     max_members=max_members,
                 )
-            except ExecutorError:
+            except ExecutorError as exc:
+                # `Required` applies to children too (contract §4 Children:
+                # "Recursive `Required` + `Strategies` shape"): a required
+                # child's failure fails its parent resource, whose own
+                # `Required` then decides (omitted or lane-fatal). An
+                # optional child is omitted under this parent only.
+                if child_resource.required:
+                    raise
+                if on_child_omitted is not None:
+                    on_child_omitted(f"{resource_path}.{child_name}", exc)
                 child_records = []
             parent_record.children[child_name] = child_records
             await execute_children(
@@ -393,6 +451,7 @@ async def execute_children(
                 pagination_next_link_paths=pagination_next_link_paths,
                 pagination_max_pages=pagination_max_pages,
                 max_members=max_members,
+                on_child_omitted=on_child_omitted,
             )
 
 
