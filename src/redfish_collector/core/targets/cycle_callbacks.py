@@ -20,11 +20,12 @@ from ..rawCollector import fetch as raw_fetch
 from ..schema.legacy import collect_legacy_lane, LEGACY_FAST_COMPONENTS
 from ..schema.models import CommonSchemaV2, SafetyConfig, VendorModelSchemaV2, LegacySchema
 from ..schema.pipeline import TargetSelectionError, bootstrap_and_select
+from ..schema.selection import SchemaSelectionError
 from ..security.containment import canonicalize_address
 from ..security.redaction import safe_exception_summary
 from ..security.same_target import format_host_for_url
 from .login import LoginFailedError, login_and_get_token
-from .refresh_context import Lane, TargetRefreshContext, run_as_cycle_owned_request
+from .refresh_context import Lane, TargetRefreshContext, log_slow_collection_failed, run_as_cycle_owned_request
 from .target_state import Target
 
 
@@ -133,17 +134,29 @@ def make_run_lane(
     # not `profile.tuning` (and why the fallback exists).
     safety = getattr(common_schema, "safety", None) or SafetyConfig()
 
-    async def ensure_bootstrap(context: TargetRefreshContext, fetch: Any) -> None:
+    async def ensure_bootstrap(context: TargetRefreshContext, fetch: Any, lane: Lane) -> None:
         """Runs bootstrap discovery + model selection at most once per
         cycle, under `context.bootstrap_lock` (Fast and a later-attached
         Slow could otherwise race to bootstrap independently). Every lane
         call after the first reuses the stored result instead of repeating
         Service Root/Systems-collection/System discovery (`research.md`
-        §C)."""
+        §C).
+
+        A failure is recorded on `context.bootstrap_failure`: it blocks new
+        Slow work for the rest of this cycle, and Slow never repeats the
+        same failed discovery in this cycle (Fast keeps its existing retry
+        behavior for a later Fast generation). Cancellation is not a
+        failure and is not recorded."""
         async with context.bootstrap_lock:
             if context.selected_schema is not None:
                 return
-            bootstrap_ctx, system_obj, schema = await bootstrap_and_select(common_schema, fetch)
+            if lane == Lane.SLOW and context.bootstrap_failure is not None:
+                raise TargetSelectionError(f"shared bootstrap already failed in this cycle ({context.bootstrap_failure})")
+            try:
+                bootstrap_ctx, system_obj, schema = await bootstrap_and_select(common_schema, fetch)
+            except Exception as exc:
+                context.bootstrap_failure = _classify_bootstrap_failure(exc)
+                raise
             context.bootstrap_ctx = bootstrap_ctx
             context.bootstrap_system_obj = system_obj
             context.selected_schema = schema
@@ -205,7 +218,7 @@ def make_run_lane(
         run_lane_job = run_fast_lane if lane == Lane.FAST else run_slow_lane
         try:
             try:
-                await ensure_bootstrap(context, fetch)
+                await ensure_bootstrap(context, fetch, lane)
             except TargetSelectionError as exc:
                 raise (FastLaneError if lane == Lane.FAST else SlowLaneError)(safe_exception_summary(exc)) from exc
 
@@ -298,6 +311,7 @@ def make_run_lane(
                     context.cycle_id, lane_name, new_lane_state.serialized_size,
                 )
                 _publish(target, lane, lane_state.failed("snapshot rejected by MaxInFlightCandidateBytes bound"))
+                _log_slow_size_rejection(context, lane, "MaxInFlightCandidateBytes")
                 return
             candidate_bytes_reserved = new_lane_state.serialized_size
 
@@ -322,6 +336,7 @@ def make_run_lane(
                     context.cycle_id, lane_name, new_lane_state.serialized_size, rejection_reason,
                 )
                 _publish(target, lane, lane_state.failed(f"snapshot rejected by {rejection_reason} bound"))
+                _log_slow_size_rejection(context, lane, rejection_reason)
             else:
                 # Atomic transfer: the candidate reservation is released in
                 # THIS `finally` block only after `try_reserve_snapshot_bytes_
@@ -401,6 +416,31 @@ def make_run_lane(
                 capture.write()
 
     return run_with_capture
+
+
+def _classify_bootstrap_failure(exc: BaseException) -> str:
+    """Structured (exception type) classification of a shared bootstrap
+    failure: model/schema selection vs. discovery. Never message text."""
+    seen: set[int] = set()
+    current: Any = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, SchemaSelectionError):
+            return "schema_selection_failed"
+        current = current.__cause__
+    return "bootstrap_failed"
+
+
+def _log_slow_size_rejection(context: TargetRefreshContext, lane: Lane, bound: str) -> None:
+    """A size-bound rejection returns normally, so it never reaches the lane
+    future's failure path; it still ends this Slow attempt unpublished and
+    is reported with the same once-per-attempt `slow_collection_failed`
+    event (target and profile included)."""
+    if lane == Lane.SLOW:
+        log_slow_collection_failed(
+            context, error_type="SnapshotSizeBoundRejected", root_error_type="SnapshotSizeBoundRejected",
+            error_message=f"snapshot rejected by {bound} bound",
+        )
 
 
 def _publish(target: Target, lane: Lane, new_state: Any) -> None:

@@ -18,15 +18,40 @@ REDACTED = "***REDACTED***"
 _SECRET_HEADER_NAMES = {"authorization", "x-auth-token", "cookie", "set-cookie"}
 _SECRET_PAYLOAD_KEYS = {"password", "username", "token", "x-auth-token", "authorization"}
 
+# Every value branch stops at quote characters (and `<`/`>`): log lines
+# such as `event=slow_collection_failed` embed JSON in the message, and
+# `RedactingFilter` redacts that rendered message a second time — a value
+# match running past a closing `"` would corrupt the JSON. Quantifiers on
+# URL prefixes are bounded so a long run of non-whitespace text cannot
+# trigger quadratic backtracking.
+_VALUE = r"""[^\s"'<>]"""
 _PATTERNS = [
-    # Order matters: "Bearer <token>" must be redacted before the generic
-    # "authorization: <value>" pattern runs — otherwise the generic
-    # pattern's value match stops at the first whitespace (on "Bearer"
-    # itself) and leaves the real token, after the space, untouched.
-    re.compile(r"(Bearer\s+)(\S+)", re.IGNORECASE),
-    re.compile(r'("?(?:password|passwd|pwd)"?\s*[:=]\s*)("[^"]*"|\S+)', re.IGNORECASE),
-    re.compile(r'("?(?:x-auth-token|authorization|token)"?\s*[:=]\s*)("[^"]*"|\S+)', re.IGNORECASE),
-    re.compile(r"(://[^:/@\s]+:)([^@/\s]+)(@)"),  # userinfo in a URL
+    # Order matters: "Bearer <token>"/"Basic <credentials>" must be redacted
+    # before the generic "authorization: <value>" pattern runs — otherwise
+    # the generic pattern's value match stops at the first whitespace (on
+    # the scheme word itself) and leaves the real credential untouched.
+    re.compile(r"((?:Bearer|Basic)\s+)(" + _VALUE + r"+)", re.IGNORECASE),
+    # Keys/values may be double- OR single-quoted (with backslash escapes):
+    # `repr()` of a dict — a common way a payload ends up inside exception
+    # text — renders `{'Password': 'x'}`.
+    re.compile(
+        r"""(['"]?(?:password|passwd|pwd)['"]?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|""" + _VALUE + r"+)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"""(['"]?(?:x-auth-token|authorization|token)['"]?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|"""
+        + _VALUE + r"+)",
+        re.IGNORECASE,
+    ),
+    # URL userinfo, whole: `user:pass@`, `token@`, `:pass@`, and passwords
+    # containing an unencoded `@` (greedy up to the LAST `@` before the
+    # path/query/fragment).
+    re.compile(r"""(://)([^/\s?#"'<>]{1,1024})(@)"""),
+    # URL fragments can carry tokens (e.g. `#access_token=...`); redact the
+    # whole fragment, only inside a URL (plain "#5" is kept) and not for
+    # Redfish JSON-pointer fragments (`#/PowerControl/0`), which are
+    # diagnostic and never secret.
+    re.compile(r"""(://[^\s#"'<>]{0,2048}#)(?!/)(""" + _VALUE + r"*)"),
     # Fail-closed backstop for ANY query-string parameter, regardless of key
     # name: a rejected/discovered URL, Location header, or redirect target
     # embedded in raw exception text may carry an arbitrary secret-bearing
@@ -36,7 +61,7 @@ _PATTERNS = [
     # (not an allow-list) rule for query values, since callers must never be
     # trusted to only embed non-secret query keys in a message that reaches
     # this helper.
-    re.compile(r"([?&][^=&\s]+=)([^&\s]*)"),
+    re.compile(r"""([?&][^=&\s"'<>]+=)([^&\s"'<>]*)"""),
 ]
 
 
@@ -75,7 +100,9 @@ def safe_exception_summary(exc: BaseException, *, max_length: int = 200) -> str:
     raise from their OWN `__str__`; that must never propagate from a
     logging/redaction helper, so it falls back to the class name alone."""
     try:
-        message = redact_text(str(exc))
+        # Bound the input first: the result is truncated anyway, and an
+        # unbounded exception text must not drive regex cost.
+        message = redact_text(str(exc)[: max(4 * max_length, 2048)])
     except Exception:
         return type(exc).__name__
     if len(message) > max_length:

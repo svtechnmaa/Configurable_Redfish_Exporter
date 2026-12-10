@@ -25,6 +25,7 @@ started even once, later Fast generations are fully independent of it. See
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 import uuid
@@ -32,10 +33,11 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Awaitable, Callable, Optional
 
-from aiohttp import ClientSession, ClientTimeout, TCPConnector
+from aiohttp import ClientResponseError, ClientSession, ClientTimeout, TCPConnector
 
 from .. import rawCollector
 from ..security.containment import canonicalize_address
+from ..security.redaction import safe_exception_summary
 from .admission import GlobalRefreshAdmission
 from .dispatcher import BmcCoordinator
 from .request_execution import InFlightByteBudget, bounded_fetch
@@ -193,9 +195,34 @@ LaneJobFunc = Callable[["TargetRefreshContext", Lane], Awaitable[None]]
 
 
 class FastFailedBeforeSlowError(Exception):
-    """A cold Fast terminal failure closed the cycle before Slow ever ran —
-    the reason recorded on Slow's lane future so no follower hangs waiting
-    for a lane that was never going to start."""
+    """A Fast failure (or a failed shared dependency) prevented Slow from
+    starting in this cycle — recorded on Slow's lane future so no follower
+    hangs waiting for a lane that was never going to start. `reason` is the
+    `slow_collection_skipped` reason code."""
+
+    def __init__(self, reason: str = "fast_snapshot_unavailable") -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def has_usable_common(target: Target) -> bool:
+    """The router's own target-up condition for Fast data: an unexpired
+    Fast snapshot whose `Common` is non-empty (`prometheus.py` treats an
+    empty/absent `Common` as no usable Fast snapshot)."""
+    return target.fast.is_usable() and bool((target.fast.snapshot or {}).get("Common"))
+
+
+def _is_confirmed_session_rejection(exc: Optional[BaseException]) -> bool:
+    """True only for a STRUCTURED HTTP 401 somewhere in `exc`'s cause chain
+    — the BMC rejected this cycle's session. Never inferred from message
+    text; most lane errors flatten their cause and so never qualify."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        if isinstance(exc, ClientResponseError) and exc.status == 401:
+            return True
+        exc = exc.__cause__
+    return False
 
 
 @dataclass
@@ -272,11 +299,25 @@ class TargetRefreshContext:
     fast_task: Optional["asyncio.Task[bool]"] = None
     slow_task: Optional["asyncio.Task[bool]"] = None
     # Set once a Fast attempt fails while Slow has never started this cycle
-    # (a genuinely cold terminal failure) — permanently prevents Slow from
-    # starting in THIS cycle, per `research.md` §B. Never set once Slow has
-    # already started (a later Fast failure must not retroactively affect
-    # an already-running/-completed Slow job).
-    cold_fast_failed: bool = False
+    # AND Slow's prerequisites are not met (`_slow_block_reason`) —
+    # permanently prevents NEW Slow work in THIS cycle, per `research.md`
+    # §B. Never set once Slow has already started (a later Fast failure must
+    # not retroactively affect an already-running/-completed Slow job).
+    # Holds the `slow_collection_skipped` reason code.
+    slow_block_reason: Optional[str] = None
+    # Set by the shared bootstrap (`cycle_callbacks.ensure_bootstrap`) when
+    # discovery/model selection raised in this cycle: `bootstrap_failed` or
+    # `schema_selection_failed`. Blocks new Slow work and stops Slow from
+    # repeating the same failed discovery within this cycle.
+    bootstrap_failure: Optional[str] = None
+    # The latest failed Fast attempt's exception (structured classification
+    # only; never logged raw).
+    last_fast_error: Optional[BaseException] = None
+    # The Slow lane future whose attempt actually started — a Slow future
+    # failed without being this one was skipped, not attempted.
+    slow_started_future: Optional["asyncio.Future[None]"] = None
+    # Reason code of the latest skipped Slow request (component diagnostics).
+    slow_skip_reason: Optional[str] = None
     # Every lane-attempt task this cycle currently owns — a set of the task
     # objects themselves (tasks are hashable, so no separate key is needed)
     # — cancelled and awaited
@@ -541,7 +582,7 @@ def _finalize_if_never_started(context: TargetRefreshContext, target: Target, ta
     # silently double-release the cycle lease and refresh-admission permit.
     _release_permits_once(context)
     context.cycle_state = CycleState.ABANDONED if task.cancelled() else CycleState.CLOSED
-    _fail_all_outstanding_lanes(context, asyncio.CancelledError("cycle task never started"))
+    _fail_all_outstanding_lanes(context, asyncio.CancelledError("cycle task never started"), skip_reason="cycle_cancelled")
 
 
 class CycleLeaseDeniedForTarget(Exception):
@@ -578,10 +619,12 @@ async def _run_cycle(
         try:
             await asyncio.wait_for(login(context), timeout=max(remaining, 0.001))
         except asyncio.TimeoutError:
-            _fail_all_outstanding_lanes(context, TimeoutError("cycle deadline exceeded during login"))
+            _fail_all_outstanding_lanes(
+                context, TimeoutError("cycle deadline exceeded during login"), skip_reason="shared_session_unavailable",
+            )
             return
         except Exception as exc:  # noqa: BLE001 - login failure closes the cycle; every accepted lane fails
-            _fail_all_outstanding_lanes(context, exc)
+            _fail_all_outstanding_lanes(context, exc, skip_reason="shared_session_unavailable")
             return
 
         # Post-login scheduler fence (round 9): `login()` returning WITHOUT
@@ -592,26 +635,108 @@ async def _run_cycle(
         # with no `TimeoutError` at all. Never start the lane scheduler on a
         # cycle that has already run out its own budget.
         if not context.is_live():
-            _fail_all_outstanding_lanes(context, TimeoutError("cycle deadline exceeded during login"))
+            _fail_all_outstanding_lanes(
+                context, TimeoutError("cycle deadline exceeded during login"), skip_reason="shared_session_unavailable",
+            )
             return
 
         remaining = context.remaining_seconds()
         try:
             await asyncio.wait_for(_run_lane_scheduler(context, target, run_lane), timeout=max(remaining, 0.001))
         except asyncio.TimeoutError:
-            _fail_all_outstanding_lanes(context, TimeoutError("cycle deadline exceeded"))
+            _fail_all_outstanding_lanes(context, TimeoutError("cycle deadline exceeded"), skip_reason="cycle_deadline_exceeded")
     finally:
         await close_cycle(context, target, on_close=on_close)
 
 
-def _fail_all_outstanding_lanes(context: TargetRefreshContext, exc: BaseException) -> None:
+def _fail_all_outstanding_lanes(
+    context: TargetRefreshContext, exc: BaseException, *, skip_reason: Optional[str] = None,
+) -> None:
     """Every accepted lane future that hasn't reached a terminal result yet
     is failed now — reached from login failure and cycle-deadline exhaustion
     alike, so no follower can hang waiting on a lane this cycle will never
-    run."""
+    run. `skip_reason` labels a Slow request that never started."""
     for lane, future in context.lane_futures.items():
         if lane in context.accepted_lanes and not future.done():
-            future.set_exception(exc)
+            _set_lane_failure(context, lane, future, exc, skip_reason=skip_reason)
+
+
+def _set_lane_failure(
+    context: TargetRefreshContext, lane: Lane, future: "asyncio.Future[None]", exc: BaseException,
+    *, skip_reason: Optional[str] = None,
+) -> None:
+    """The single point where a lane future records a failure. Slow failures
+    are otherwise invisible: the per-component `collection_failure` warnings
+    carry no cause. Logging here (callers guarantee `future` is not done)
+    yields exactly one line per Slow request:
+    - `slow_collection_failed` when THIS Slow attempt actually started (lane
+      job error, Slow deadline, cycle deadline while running);
+    - `slow_collection_skipped` when it never started (failed login/session,
+      failed bootstrap/selection, Fast failure without usable Common, cycle
+      deadline or cancellation before start), with a reason code.
+    A snapshot rejected by a size bound returns normally;
+    `cycle_callbacks.py` logs it through `log_slow_collection_failed()`
+    itself. Synchronous, so safe inside the scheduler's no-await stretch."""
+    future.set_exception(exc)
+    if lane != Lane.SLOW:
+        return
+    if future is not context.slow_started_future:
+        reason = getattr(exc, "reason", None) or skip_reason or "cycle_closed"
+        context.slow_skip_reason = reason
+        log_slow_collection_skipped(context, reason=reason, exc=exc)
+        return
+    root = exc
+    seen = {id(root)}
+    while root.__cause__ is not None and id(root.__cause__) not in seen:
+        root = root.__cause__
+        seen.add(id(root))
+    # Class name + redacted, length-bounded message — never raw str(exc).
+    log_slow_collection_failed(
+        context, error_type=type(exc).__name__, root_error_type=type(root).__name__,
+        error_message=safe_exception_summary(exc),
+    )
+
+
+def log_slow_collection_skipped(context: TargetRefreshContext, *, reason: str, exc: BaseException) -> None:
+    """Emits the one `event=slow_collection_skipped` line for a Slow request
+    that never started — distinct from `slow_collection_failed`, which means
+    a Slow attempt ran and failed."""
+    fields = {
+        "event": "slow_collection_skipped",
+        "target": context.target_key[0],
+        "profile": context.target_key[1],
+        "cycle_id": context.cycle_id,
+        "lane": "slow",
+        "reason": reason,
+        "error_type": type(exc).__name__,
+        # Class name + redacted, length-bounded message — never raw str(exc).
+        "error_message": safe_exception_summary(exc),
+        "cycle_deadline_seconds": context.cycle_deadline_seconds,
+        "remaining_cycle_seconds": round(context.remaining_seconds(), 3),
+    }
+    logger.warning("Slow-lane collection skipped: %s", json.dumps(fields, sort_keys=True), extra=fields)
+
+
+def log_slow_collection_failed(
+    context: TargetRefreshContext, *, error_type: str, root_error_type: str, error_message: str,
+) -> None:
+    """Emits the one `event=slow_collection_failed` line for a Slow attempt.
+    `error_message` must already be sanitized by the caller."""
+    fields = {
+        "event": "slow_collection_failed",
+        "target": context.target_key[0],
+        "profile": context.target_key[1],
+        "cycle_id": context.cycle_id,
+        "lane": "slow",
+        "error_type": error_type,
+        "root_error_type": root_error_type,
+        "error_message": error_message,
+        "collection_duration_seconds": round(max(0.0, time.monotonic() - context.opened_at), 3),
+        "duration_scope": "collection_cycle_elapsed",
+        "cycle_deadline_seconds": context.cycle_deadline_seconds,
+        "remaining_cycle_seconds": round(context.remaining_seconds(), 3),
+    }
+    logger.warning("Slow-lane collection failed: %s", json.dumps(fields, sort_keys=True), extra=fields)
 
 
 async def _run_lane_scheduler(context: TargetRefreshContext, target: Target, run_lane: LaneJobFunc) -> None:
@@ -632,10 +757,14 @@ async def _run_lane_scheduler(context: TargetRefreshContext, target: Target, run
     `ensure_bootstrap`). Once Slow has started even once, or Fast wasn't
     requested alongside it, no further gating applies: a later Fast
     generation's own success or failure never affects an already-running or
-    already-completed Slow job. A cold Fast terminal failure (no prior
-    success, ever) permanently prevents Slow from starting in THIS cycle
-    (`context.cold_fast_failed`) — Slow's own request is failed immediately
-    with `FastFailedBeforeSlowError` rather than left to time out."""
+    already-completed Slow job. A Fast failure before Slow's first start
+    prevents NEW Slow work in THIS cycle unless Slow's prerequisites still
+    hold (`_slow_block_reason`: no failed shared bootstrap/selection, no
+    confirmed session rejection, and a usable Fast snapshot with Common —
+    historical success alone is not enough). A failed shared bootstrap
+    blocks new Slow work regardless of Fast. A blocked Slow request is
+    failed immediately with `FastFailedBeforeSlowError(reason)` rather than
+    left to time out."""
     while True:
         async with target.cycle_lock:
             fast_idle = context.fast_task is None or context.fast_task.done()
@@ -645,9 +774,10 @@ async def _run_lane_scheduler(context: TargetRefreshContext, target: Target, run
             if fast_pending:
                 context.requested_lanes.discard(Lane.FAST)
 
-            if context.cold_fast_failed and Lane.SLOW in context.requested_lanes:
+            block_reason = context.slow_block_reason or context.bootstrap_failure
+            if block_reason is not None and Lane.SLOW in context.requested_lanes and slow_idle:
                 context.requested_lanes.discard(Lane.SLOW)
-                _fail_lane_future(context, Lane.SLOW, FastFailedBeforeSlowError())
+                _fail_lane_future(context, Lane.SLOW, FastFailedBeforeSlowError(block_reason))
 
             slow_requested_now = Lane.SLOW in context.requested_lanes and slow_idle
             slow_never_started = context.slow_task is None
@@ -687,10 +817,14 @@ async def _run_lane_scheduler(context: TargetRefreshContext, target: Target, run
             _fail_lane_future(context, Lane.FAST, TimeoutError("insufficient remaining cycle deadline to start Fast"))
 
         if slow_pending and _lane_start_deadline_permits(context):
+            context.slow_started_future = context.lane_futures.get(Lane.SLOW)
             context.slow_task = asyncio.ensure_future(_run_one_lane(context, target, Lane.SLOW, run_lane))
             context.owned_tasks.add(context.slow_task)
         elif slow_pending:
-            _fail_lane_future(context, Lane.SLOW, TimeoutError("insufficient remaining cycle deadline to start Slow"))
+            _fail_lane_future(
+                context, Lane.SLOW, TimeoutError("insufficient remaining cycle deadline to start Slow"),
+                skip_reason="cycle_deadline_exceeded",
+            )
 
         wake_wait = asyncio.ensure_future(context.wake_event.wait())
         wait_set: set[Any] = {wake_wait}
@@ -712,26 +846,48 @@ async def _run_lane_scheduler(context: TargetRefreshContext, target: Target, run
 
         if context.fast_task is not None and context.fast_task.done():
             context.owned_tasks.discard(context.fast_task)
-            if not context.fast_task.cancelled() and not context.fast_task.result() and context.slow_task is None:
+            if (
+                not context.fast_task.cancelled() and not context.fast_task.result()
+                and context.slow_task is None and context.slow_block_reason is None
+            ):
                 # This Fast attempt failed and Slow has never started this
-                # cycle — a genuinely cold terminal failure. Any Slow
-                # request queued now or later in this cycle must never
-                # start (`research.md` §B: "Cold Fast terminal failure does
-                # not begin new Slow work").
-                context.cold_fast_failed = True
+                # cycle. Any Slow request queued now or later in this cycle
+                # must not start unless its prerequisites still hold
+                # (`research.md` §B: "Cold Fast terminal failure does not
+                # begin new Slow work"). A cancelled Fast (cleanup/shutdown)
+                # or a scrape that merely stopped waiting never gets here.
+                context.slow_block_reason = _slow_block_reason(context, target)
 
         if context.slow_task is not None and context.slow_task.done():
             context.owned_tasks.discard(context.slow_task)
+
+
+def _slow_block_reason(context: TargetRefreshContext, target: Target) -> Optional[str]:
+    """After a failed Fast attempt, whether NEW Slow work may still start
+    (None) or why not. Uses only state this cycle already has — no probe.
+    A Fast refresh is only ever requested once Common is no longer usable
+    (`prometheus.py`), so in practice a failed Fast attempt blocks Slow; a
+    usable Common (e.g. a Fast attempt attached for another reason) lets a
+    Fast-specific failure leave Slow alone."""
+    if context.bootstrap_failure is not None:
+        return context.bootstrap_failure
+    if _is_confirmed_session_rejection(context.last_fast_error):
+        return "shared_session_unavailable"
+    if not has_usable_common(target):
+        return "fast_snapshot_unavailable"
+    return None
 
 
 def _lane_start_deadline_permits(context: TargetRefreshContext) -> bool:
     return context.remaining_seconds() > _CLEANUP_TOLERANCE_SECONDS
 
 
-def _fail_lane_future(context: TargetRefreshContext, lane: Lane, exc: BaseException) -> None:
+def _fail_lane_future(
+    context: TargetRefreshContext, lane: Lane, exc: BaseException, *, skip_reason: Optional[str] = None,
+) -> None:
     future = context.lane_futures.get(lane)
     if future is not None and not future.done():
-        future.set_exception(exc)
+        _set_lane_failure(context, lane, future, exc, skip_reason=skip_reason)
 
 
 async def _run_one_lane(context: TargetRefreshContext, target: Target, lane: Lane, run_lane: LaneJobFunc) -> bool:
@@ -741,8 +897,13 @@ async def _run_one_lane(context: TargetRefreshContext, target: Target, lane: Lan
     callers awaiting it don't see the exception unless they explicitly
     check) rather than propagated as a raised exception here."""
     future = context.lane_futures.get(lane)
+    if lane == Lane.SLOW:
+        context.slow_started_future = future  # this Slow request is now an actual attempt
     try:
-        await run_lane(context, lane)
+        if lane == Lane.SLOW:
+            await _run_slow_lane_within_deadline(context, target, run_lane)
+        else:
+            await run_lane(context, lane)
         if future is not None and not future.done():
             future.set_result(None)
         return True
@@ -752,9 +913,43 @@ async def _run_one_lane(context: TargetRefreshContext, target: Target, lane: Lan
         # RESTARTED attempt's eventual result, not this discarded one.
         raise
     except Exception as exc:  # noqa: BLE001 - lane failures are recorded, not propagated to the cycle
+        if lane == Lane.FAST:
+            context.last_fast_error = exc
         if future is not None and not future.done():
-            future.set_exception(exc)
+            _set_lane_failure(context, lane, future, exc)
         return False
+
+
+class SlowLaneDeadlineExceededError(TimeoutError):
+    """A Slow lane job ran past its own `Tuning.Slow.DeadlineSeconds`."""
+
+
+async def _run_slow_lane_within_deadline(context: TargetRefreshContext, target: Target, run_lane: LaneJobFunc) -> None:
+    """Bounds one Slow attempt by the target's own profile
+    `Slow.DeadlineSeconds` (`LaneState.deadline_seconds`, data-model.md: the
+    per-lane-job budget within an open cycle); the cycle deadline still
+    applies on top. Fast is not bounded here: `Fast.DeadlineSeconds` bounds
+    the scrape's `join_lane()` wait, and a late Fast still publishes for the
+    next scrape.
+
+    The expiry cancels the job, so the job's own failure publication never
+    runs; the failure is recorded here instead (unless the job already
+    published, or the cycle is no longer live)."""
+    budget = target.slow.deadline_seconds
+    generation_before = target.slow.generation
+    lane_timeout = asyncio.timeout(budget)
+    try:
+        async with lane_timeout:
+            await run_lane(context, Lane.SLOW)
+    except TimeoutError:
+        if not lane_timeout.expired():
+            raise
+        error = SlowLaneDeadlineExceededError(f"Slow lane exceeded DeadlineSeconds ({budget:g}s)")
+        if context.is_live() and target.slow.generation == generation_before:
+            target.slow = target.slow.failed(str(error))
+        # `from None`: the implicit chain ends in the timeout's own
+        # CancelledError, which would mislabel `root_error_type`.
+        raise error from None
 
 
 async def join_lane(context: TargetRefreshContext, lane: Lane, *, deadline_seconds: float) -> None:

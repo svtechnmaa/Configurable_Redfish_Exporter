@@ -33,16 +33,9 @@ class TargetRegistry:
         max_parallel_targets: int,
         max_concurrent_refreshes: int,
         response_cache: Optional[ResponseCache] = None,
-        # `research.md` §3: every newly-created Target's lane state must
-        # reflect the process-wide configured profile Tuning, not
-        # `FastLaneState`/`SlowLaneState`'s own hard-coded constructor
-        # defaults. Defaults here match those constructors' own defaults
-        # purely so every existing caller that doesn't pass these stays
-        # correct without change.
-        fast_ttl_seconds: float = 30.0,
-        fast_deadline_seconds: float = 15.0,
-        slow_ttl_seconds: float = 900.0,
-        slow_deadline_seconds: float = 90.0,
+        # Fast/Slow lane TTL/deadline are deliberately NOT registry-level:
+        # they are per-profile Tuning, supplied per target by
+        # `get_or_create()` from the profile that target's `config` resolves to.
         # `research.md` Group 2 (item 1): ONE process-wide in-flight-
         # response-byte budget, sized from `Tuning.IO.MaxInFlightResponseBytes`
         # — never a separate per-login, per-logout, or hard-coded budget.
@@ -66,10 +59,6 @@ class TargetRegistry:
     ) -> None:
         self.max_targets = max_targets
         self.idle_ttl_seconds = idle_ttl_seconds
-        self.fast_ttl_seconds = fast_ttl_seconds
-        self.fast_deadline_seconds = fast_deadline_seconds
-        self.slow_ttl_seconds = slow_ttl_seconds
-        self.slow_deadline_seconds = slow_deadline_seconds
         self.targets: dict[tuple[str, str], Target] = {}
         self.bmc_coordinators: dict[str, BmcCoordinator] = {}
         self.admission = AdmissionLimiter(max_parallel_targets=max_parallel_targets)
@@ -135,7 +124,21 @@ class TargetRegistry:
         if amount:
             self.total_snapshot_bytes_used = max(0, self.total_snapshot_bytes_used - amount)
 
-    async def get_or_create(self, key: tuple[str, str]) -> Target:
+    async def get_or_create(
+        self,
+        key: tuple[str, str],
+        *,
+        fast_ttl_seconds: float = 30.0,
+        fast_deadline_seconds: float = 15.0,
+        slow_ttl_seconds: float = 900.0,
+        slow_deadline_seconds: float = 90.0,
+    ) -> Target:
+        """Returns the existing target for `key` untouched, or creates one
+        whose lane state carries the caller's (per-profile) timing. `key`
+        already includes the config name, so one key always maps to one
+        profile; existing targets' lanes are never reset. Defaults equal
+        `FastLaneState`/`SlowLaneState`'s own defaults (the profile-contract
+        defaults); the metrics router always passes its profile's values."""
         async with self.registry_lock:
             existing = self.targets.get(key)
             if existing is not None:
@@ -148,8 +151,8 @@ class TargetRegistry:
 
             target = Target(
                 key=key,
-                fast=FastLaneState(deadline_seconds=self.fast_deadline_seconds, ttl_seconds=self.fast_ttl_seconds),
-                slow=SlowLaneState(deadline_seconds=self.slow_deadline_seconds, ttl_seconds=self.slow_ttl_seconds),
+                fast=FastLaneState(deadline_seconds=fast_deadline_seconds, ttl_seconds=fast_ttl_seconds),
+                slow=SlowLaneState(deadline_seconds=slow_deadline_seconds, ttl_seconds=slow_ttl_seconds),
             )
             self.targets[key] = target
             return target
