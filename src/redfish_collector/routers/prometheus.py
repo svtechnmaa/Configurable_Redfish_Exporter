@@ -101,7 +101,10 @@ def _validate_loglevel(loglevel: str) -> str:
 def startup_validate_and_build_registry(profile_metrics_dir: str | None = None) -> tuple[TargetRegistry, float]:
     """Loads and validates every `*.yml` profile under `configs/`, enforcing
     process-wide Tuning consistency across all of them, then builds the
-    single process-wide `TargetRegistry` from that shared Tuning. Raises
+    single process-wide `TargetRegistry` from that shared Tuning. Only
+    process-wide keys are read from `shared_tuning`; per-profile keys (lane
+    TTL/deadline, cycle duration, request/login settings) are read from each
+    request's resolved profile. Raises
     `ProfileValidationError` (caller/lifespan aborts startup) rather than
     silently deferring to whichever config a request happens to name
     first. Returns `(registry, shutdown_grace_seconds)`."""
@@ -131,10 +134,6 @@ def startup_validate_and_build_registry(profile_metrics_dir: str | None = None) 
             max_total_bytes=shared_tuning.cache.max_total_bytes,
             default_ttl_seconds=shared_tuning.cache.response_ttl_seconds,
         ),
-        fast_ttl_seconds=shared_tuning.fast.ttl_seconds,
-        fast_deadline_seconds=shared_tuning.fast.deadline_seconds,
-        slow_ttl_seconds=shared_tuning.slow.ttl_seconds,
-        slow_deadline_seconds=shared_tuning.slow.deadline_seconds,
         max_in_flight_response_bytes=shared_tuning.io.max_in_flight_response_bytes,
         max_total_snapshot_bytes=shared_tuning.cache.max_total_snapshot_bytes,
         max_in_flight_candidate_bytes=shared_tuning.cache.max_in_flight_candidate_bytes,
@@ -301,8 +300,17 @@ def _log_component_unavailable(root, collected, address, target, context, logged
             future is not None and future.done()
             and (future.cancelled() or future.exception() is not None)
         )
+        skipped = (
+            lane == Lane.SLOW and getattr(context, "slow_skip_reason", None) is not None
+            and future is not None and future.done() and not future.cancelled()
+            and future.exception() is not None
+        )
         if state.snapshot is not None and not state.is_usable():
             reason = "expired_snapshot"
+        elif skipped and not state.is_usable():
+            # Slow never started this cycle (a prerequisite was unavailable);
+            # the cause is logged once as `slow_collection_skipped`.
+            reason = "collection_skipped"
         elif failed and not state.is_usable():
             reason = "collection_failure"
         elif (state.snapshot is None and future is not None and not future.done()
@@ -500,7 +508,13 @@ async def read_all(serverAddress: IPvAnyAddress = Query(None), config: str = Que
     wait_status = None
     try:
         try:
-            target = await target_registry.get_or_create(cache_key)
+            target = await target_registry.get_or_create(
+                cache_key,
+                fast_ttl_seconds=profile.tuning.fast.ttl_seconds,
+                fast_deadline_seconds=profile.tuning.fast.deadline_seconds,
+                slow_ttl_seconds=profile.tuning.slow.ttl_seconds,
+                slow_deadline_seconds=profile.tuning.slow.deadline_seconds,
+            )
         except RegistryFull:
             return _overload_response(profile)
         target.touch()

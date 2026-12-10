@@ -60,7 +60,7 @@ async def test_route_emits_diagnostics_and_preserves_query_zero(monkeypatch, cap
     future = asyncio.get_running_loop().create_future()
     context = SimpleNamespace(lane_futures={Lane.FAST: future}, opened_at=time.monotonic())
     registry, admission = router._get_registry(profile)
-    async def get_target(key):
+    async def get_target(key, **lane_timing):
         return target
     async def ensure(*args, **kwargs):
         return context, None, frozenset({Lane.FAST})

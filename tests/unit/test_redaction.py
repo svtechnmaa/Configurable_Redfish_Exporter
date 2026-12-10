@@ -272,3 +272,55 @@ class TestLegacyDataCollectorDoesNotLogPlaintextCredentialsOrTokens:
         all_log_text = "\n".join(r.message for r in caplog.records)
         assert secret_password not in all_log_text
         assert "FIXTURE-TOKEN" not in all_log_text  # the fixture's X-Auth-Token value
+
+
+class TestReprQuotedKeysTokenUserinfoAndFragments:
+    """Security review S-001/S-002: `repr()`-style single-quoted payloads,
+    token-only URL userinfo and URL fragments must not survive redaction."""
+
+    @pytest.mark.parametrize("text, secret", [
+        ("{'Password': 'fixture-secret-1', 'UserName': 'u'}", "fixture-secret-1"),
+        ("{'token': 'fixture-secret-2'}", "fixture-secret-2"),
+        ("{'X-Auth-Token': 'fixture-secret-3'}", "fixture-secret-3"),
+        ("https://fixture-secret-4@192.0.2.10/redfish/v1", "fixture-secret-4"),
+        ("redirect to https://192.0.2.10/cb#access_token=fixture-secret-5", "fixture-secret-5"),
+        ("https://fixture-user:fixture-secret-6@192.0.2.10/x", "fixture-secret-6"),
+    ])
+    def test_secret_is_redacted(self, text: str, secret: str) -> None:
+        assert secret not in redact_text(text)
+
+    @pytest.mark.parametrize("text, secret", [
+        ("https://:fixture-secret-7@192.0.2.10/x", "fixture-secret-7"),
+        ("https://fixture-user:fixture@secret-8@192.0.2.10/x", "secret-8"),
+        ("Authorization: Basic Zml4dHVyZS1zZWNyZXQtOQ==", "Zml4dHVyZS1zZWNyZXQtOQ=="),
+        ("{'Password': 'fixture\\'secret-10'}", "secret-10"),
+    ])
+    def test_remaining_userinfo_and_quoting_bypasses_closed(self, text: str, secret: str) -> None:
+        assert secret not in redact_text(text)
+
+    def test_redfish_json_pointer_fragment_is_kept(self) -> None:
+        text = "missing https://192.0.2.10/redfish/v1/Chassis/1/Power#/PowerControl/0"
+        assert redact_text(text) == text
+
+    def test_json_log_line_survives_double_redaction(self) -> None:
+        """`slow_collection_failed` embeds JSON in the message and
+        `RedactingFilter` redacts the rendered message again."""
+        import json
+
+        fields = {"error_message": redact_text("E: https://192.0.2.10/x#tok?a=fixture-secret-11 password=p"),
+                  "lane": "slow", "url": "https://192.0.2.10/y?b=fixture-secret-12"}
+        line = redact_text(json.dumps(fields, sort_keys=True))
+        parsed = json.loads(line)
+        assert parsed["lane"] == "slow"
+        assert "fixture-secret-11" not in line and "fixture-secret-12" not in line
+
+    def test_long_url_heavy_text_is_fast(self) -> None:
+        import time
+
+        text = "https://a" * 20000  # many `://`, no `#`, no whitespace
+        started = time.perf_counter()
+        redact_text(text)
+        assert time.perf_counter() - started < 2.0
+
+    def test_plain_hash_outside_url_is_kept(self) -> None:
+        assert redact_text("retry #5 failed for 192.0.2.10") == "retry #5 failed for 192.0.2.10"

@@ -27,12 +27,13 @@ class TestGetOrCreate:
         must be applied when constructing target lane state, not silently
         fall back to `FastLaneState`/`SlowLaneState`'s own hard-coded
         constructor defaults (30/15, 900/90) regardless of what a profile
-        actually configures."""
-        registry = TargetRegistry(
-            max_targets=3, idle_ttl_seconds=3600, max_parallel_targets=50, max_concurrent_refreshes=16,
+        actually configures. Timing is per target (per profile), supplied at
+        creation — never a registry-wide value."""
+        registry = _registry()
+        target = await registry.get_or_create(
+            ("192.0.2.10", "sample"),
             fast_ttl_seconds=45, fast_deadline_seconds=7, slow_ttl_seconds=1234, slow_deadline_seconds=321,
         )
-        target = await registry.get_or_create(("192.0.2.10", "sample"))
         assert target.fast.ttl_seconds == 45
         assert target.fast.deadline_seconds == 7
         assert target.slow.ttl_seconds == 1234

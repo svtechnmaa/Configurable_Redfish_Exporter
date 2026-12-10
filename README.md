@@ -322,6 +322,13 @@ Tuning:
     DeadlineSeconds: 90
 ```
 
+`Slow.DeadlineSeconds` bounds each Slow collection attempt for targets using
+that profile (the cycle's `Cycle.MaxDurationSeconds` still applies on top); an
+attempt that exceeds it is recorded as a failed refresh. `Fast.DeadlineSeconds`
+bounds how long a scrape waits for Fast; a late Fast result is still published
+for later scrapes. Every TTL and deadline comes from the profile named by
+`config`, not from the first profile loaded.
+
 `RefreshIntervalSeconds` is a per-profile positive integer (1–86400), defaulting
 to 600 seconds since the last successful Slow publication. The next scrape at
 or after this age starts or joins a refresh, including on a response-cache hit.
